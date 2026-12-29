@@ -1,6 +1,6 @@
 /* Ecrã da Sueca: desenha a mesa, trata dos toques e gere a partida. As regras estão em motor.js. */
 {
-const VERSAO = 'v0.05', ALVO = 4;
+const VERSAO = 'v0.06', ALVO = 4;
 const $ = id => document.getElementById(id);
 const IAS = ['Zé', 'Amélia', 'Toino', 'Celeste'];
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -142,7 +142,7 @@ const fundoSeguro = () => sonda.offsetHeight;
 let tAviso;
 function avisar(t, dura) { clearTimeout(tAviso); $('aviso').textContent = t; if (dura) tAviso = setTimeout(avisoBase, dura); }
 function avisoBase() {
-  if (S.fase !== 'mao') return avisar(S.fechada ? 'Partida terminada. Começa outra no menu' : '');
+  if (S.fase !== 'mao') return avisar(!S.fechada ? '' : modo === 'cliente' ? `Partida terminada. À espera de ${S.dono}` : 'Partida terminada. Começa outra no menu');
   avisar(S.vaza.length === 4 ? '' : S.vez === 0 ? 'É a tua vez' : S.dador === 0 && !S.vazas.length && !S.vaza.length ? 'Deste tu as cartas' : '');
 }
 
@@ -234,9 +234,10 @@ function mostrarFim() {
 
 /* ---------- Botões ---------- */
 $('bSeg').onclick = () => { $('dFim').close(); if (S.acabou) return novaPartida(); S.dador = (S.dador + 1) % 4; novaMao(); };
-// No fim de uma partida offline, a janela pode fechar-se sem começar outra. A mesa fica à espera e a nova partida começa no menu.
-const podeFecharFim = () => modo === 'offline' && S.fase === 'fim' && S.acabou;
-function fecharFim() { if (!podeFecharFim()) return; S.fechada = true; guardar(); $('dFim').close(); avisoBase(); }
+// No fim de uma partida, a janela pode fechar-se sem começar outra. A mesa fica à espera e a nova partida começa no menu
+// (nas mesas por Wi-Fi, só no de quem criou a mesa). Cada aparelho fecha apenas a sua janela.
+const podeFecharFim = () => S.fase === 'fim' && S.acabou;
+function fecharFim() { if (!podeFecharFim()) return; S.fechada = true; if (modo === 'offline') guardar(); $('dFim').close(); avisoBase(); }
 $('bFechaFim').onclick = fecharFim;
 $('dFim').addEventListener('click', e => { if (e.target === $('dFim')) fecharFim(); });
 $('dFim').addEventListener('cancel', e => { e.preventDefault(); fecharFim(); });
@@ -506,12 +507,12 @@ function aplicar(m) {
     const resto = [...Array(40).keys()].filter(c => !vistas.has(c)).sort(() => Math.random() - .5);
     maos = n.map((k, p) => !p ? mao : p === poe ? [v.cartaTrunfo, ...resto.splice(0, k - 1)] : resto.splice(0, k));
   }
-  S = { ...v, maos }; dica = -1; resposta.sala = null;
+  S = { ...v, maos, fechada: !outra && antes.fechada }; dica = -1; resposta.sala = null;
   if (ecra) fecharRede();
   if (S.fase !== 'fim' && $('dFim').open) $('dFim').close();
   if (outra && S.fase === 'mao' && !saidas.length) return distribuir();
   if (S.vaza.length && S.vaza.length !== antes.vaza?.length) som();
-  if (S.fase === 'fim') { corrida++; if (contada !== S.id) { contada = S.id; contar(); } mostrarFim(); } else correr();
+  if (S.fase === 'fim') { corrida++; if (contada !== S.id) { contada = S.id; contar(); } if (S.fechada) { desenhar(); avisoBase(); } else mostrarFim(); } else correr();
 }
 
 /* Botões da janela */
