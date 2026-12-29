@@ -37,6 +37,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;border
 .pinos{display:flex;gap:3px;margin-top:4px}.pinos i{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #fbf7ee88}.pinos i.on{background:var(--sol);box-shadow:none}
 #trunfo{display:flex;align-items:center;gap:6px;background:var(--cal);color:var(--tinta);border-radius:9px;padding:4px 9px;font-weight:800;min-height:34px}
 #trunfo svg{width:20px;height:20px}#trunfo small{font-size:13px;font-weight:600}
+#conta{border-left:1.5px solid #24101440;padding-left:7px;font-size:15px;font-variant-numeric:tabular-nums}
+@media(max-width:400px){#trunfo:has(#conta) small{display:none}}
 .faixa{flex:none;height:14px;background:var(--azulejo) 50% 0/14px}
 body.menu #marcador,body.menu #trunfo{visibility:hidden}
 </style>
@@ -132,7 +134,7 @@ dialog .lig{background:none;color:var(--azul);font-weight:700;width:100%;margin-
   <ul><li>Uma carta de quem dá, mostrada a todos, define o trunfo.</li><li>Começa quem está à direita de quem deu.</li><li>É obrigatório assistir ao naipe da primeira carta da vaza.</li><li>Quem não tem esse naipe pode cortar com trunfo ou jogar outra carta.</li><li>Ganha a vaza o trunfo mais alto ou, sem trunfos, a carta mais alta do naipe de saída. Quem ganha joga primeiro na seguinte.</li></ul>
   <h3>Quanto vale cada mão</h3>
   <ul><li>61 a 90 pontos: 1 jogo</li><li>Capote, 91 pontos ou mais: 2 jogos</li><li>Bandeira, todas as vazas: 4 jogos</li><li>60 a 60: empate, ninguém marca</li></ul>
-  <p>A partida ganha-se aos 4 jogos. Nesta app não é possível fazer renúncia: as cartas que não podes jogar ficam escurecidas.</p>
+  <p>A partida ganha-se aos 4 jogos. Nesta app não é possível fazer renúncia: as cartas que não podes jogar ficam sombreadas. Podes desligar o sombreado nas definições, mas continuam proibidas.</p>
   <button class="pri" data-fecha>Fechar</button>
 </div></dialog>
 <dialog id="dUltima"><div class="cab"></div><div class="corpo"><h2>Última vaza</h2><div class="uv" id="uv"></div><button class="pri" data-fecha>Fechar</button></div></dialog>

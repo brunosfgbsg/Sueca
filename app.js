@@ -1,6 +1,6 @@
 /* Ecrã da Sueca: desenha a mesa, trata dos toques e gere a partida. As regras estão em motor.js. */
 {
-const VERSAO = 'v0.02', ALVO = 4;
+const VERSAO = 'v0.03', ALVO = 4;
 const $ = id => document.getElementById(id);
 const NOMES = ['Tu', 'Zé', 'Amélia', 'Toino'];
 const NAIPES = ['espadas', 'copas', 'paus', 'ouros'];
@@ -14,13 +14,15 @@ const COR = ['#241014', '#c3182f', '#241014', '#c3182f'];
 /* ---------- Definições e memória ---------- */
 const ler = (k, d) => { try { return JSON.parse(localStorage.getItem('sueca.' + k)) ?? d; } catch { return d; } };
 const gravar = (k, v) => { try { localStorage.setItem('sueca.' + k, JSON.stringify(v)); } catch {} };
-const def = { nivel: 'normal', ritmo: 'normal', letras: 'pt', pontos: 'sim', som: 'sim', ...ler('def', {}) };
+const def = { nivel: 'normal', ritmo: 'normal', letras: 'pt', pontos: 'sim', sombra: 'sim', trunfos: 'nao', som: 'sim', ...ler('def', {}) };
 const est = { partidas: 0, vitorias: 0, maos: 0, ganhas: 0, capotes: 0, bandeiras: 0, ...ler('est', {}) };
 const OPCOES = [
   ['nivel', 'Dificuldade', [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']]],
   ['ritmo', 'Ritmo', [['lento', 'Lento'], ['normal', 'Normal'], ['rapido', 'Rápido']]],
   ['letras', 'Figuras', [['pt', 'R V D'], ['int', 'K J Q']]],
   ['pontos', 'Mostrar pontos', [['sim', 'Sim'], ['nao', 'Não']]],
+  ['sombra', 'Sombrear cartas proibidas', [['sim', 'Sim'], ['nao', 'Não']]],
+  ['trunfos', 'Contar trunfos jogados', [['sim', 'Sim'], ['nao', 'Não']]],
   ['som', 'Som', [['sim', 'Sim'], ['nao', 'Não']]]];
 let S = { fase: 'menu', jogos: [0, 0] }, corrida = 0, dica = -1;
 const ms = n => n * ({ lento: 1.6, normal: 1, rapido: .5 }[def.ritmo]);
@@ -91,7 +93,7 @@ function desenhar() {
   filas.forEach((f, k) => {
     const passo = est2 ? cw + 6 : Math.min(cw * .9, (W - 40 - cw) / Math.max(1, f.length - 1));
     const y = H - seg - 10 - ch / 2 - (filas.length - 1 - k) * ch * .64;
-    f.forEach((c, i) => por(c, W / 2 + (i - (f.length - 1) / 2) * passo, y - (c === dica ? 12 : 0), { z: 30 + k * 10 + i, cima: true, cls: ' minha' + (pode && !pode.includes(c) ? ' nao' : '') + (c === dica ? ' dica' : '') }));
+    f.forEach((c, i) => por(c, W / 2 + (i - (f.length - 1) / 2) * passo, y - (c === dica ? 12 : 0), { z: 30 + k * 10 + i, cima: true, cls: ' minha' + (def.sombra === 'sim' && pode && !pode.includes(c) ? ' nao' : '') + (c === dica ? ' dica' : '') }));
   });
   // Os outros
   const oe = est2 || baixo ? .62 : .72;
@@ -124,7 +126,10 @@ function desenhar() {
     $('pin' + t).setAttribute('aria-label', S.jogos[t] + ' jogos');
   }
   $('trunfo').innerHTML = `<small>Trunfo</small><span style="color:${COR[S.trunfo]}">${letra(S.cartaTrunfo)}</span><svg viewBox="0 0 24 24"><path d="${DESENHO[S.trunfo]}" fill="${COR[S.trunfo]}"/></svg>`;
-  $('trunfo').setAttribute('aria-label', 'Trunfo: ' + extenso(S.cartaTrunfo));
+  // Trunfos já jogados nesta mão, contando com a vaza que está na mesa
+  const conta = def.trunfos === 'sim', saidos = [...S.vazas, S.vaza].flat().filter(j => Motor.naipe(j.c) === S.trunfo).length;
+  if (conta) $('trunfo').insertAdjacentHTML('beforeend', `<span id="conta">${saidos}/10</span>`);
+  $('trunfo').setAttribute('aria-label', 'Trunfo: ' + extenso(S.cartaTrunfo) + (conta ? `. Trunfos jogados: ${saidos} de 10` : ''));
 }
 const sonda = document.createElement('div'); sonda.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom)'; document.body.append(sonda);
 const fundoSeguro = () => sonda.offsetHeight;
