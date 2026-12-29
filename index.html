@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Sueca</title>
-<meta name="claude:search" content="Jogo de cartas da Sueca portuguesa para um jogador, com parceiro e dois adversários virtuais. Joga-se com baralho de 40 cartas, trunfo e vazas, com três níveis de dificuldade, sugestões e estatísticas. Mesa cor de vinho com azulejos azuis e brancos. Portuguese Sueca trick-taking card game.">
+<meta name="claude:search" content="Jogo de cartas da Sueca portuguesa para jogar offline contra jogadores virtuais ou com amigos na mesma rede Wi-Fi. Joga-se com baralho de 40 cartas, trunfo e vazas, com três níveis de dificuldade, sugestões e estatísticas. Mesa cor de vinho com azulejos azuis e brancos. Portuguese Sueca trick-taking card game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#5a0f22">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -74,8 +74,11 @@ body.menu #barra,body.menu .nome,body.menu #agua{display:none}
 #inicio{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:flex-end;z-index:80;text-align:center}
 body.menu #inicio{display:flex}
 #inicio h1{font:400 clamp(64px,19vmin,120px)/1 Caprasimo,Georgia,serif;margin:0 0 4px}
-#inicio p{margin:0 16px 18px;font-size:17px}
-#inicio .bts{display:flex;gap:10px;margin-bottom:24px}
+#inicio .modos{display:grid;gap:10px;width:min(340px,calc(100% - 40px));margin:12px 0 14px}
+#inicio .modos small{display:block;font-size:14px;font-weight:600;line-height:1.25}
+#inicio .pri{padding:9px 16px;min-height:62px;line-height:1.25;font-size:19px}#inicio .cal{background:var(--cal)}
+#bRegras0{background:none;font-weight:700}
+@media(max-height:460px){#inicio .modos{grid-template-columns:1fr 1fr auto;width:min(680px,calc(100% - 40px))}#inicio h1{font-size:52px}}
 .pri{background:var(--sol);color:var(--tinta);font-weight:800;padding:0 28px;min-height:52px;font-size:18px}
 .sec{background:var(--noite);font-weight:700;padding:0 20px}
 #inicio .parede{align-self:stretch;height:21%;background:var(--azulejo) 50% 0/64px;border-top:8px solid var(--azul)}
@@ -87,8 +90,11 @@ body.menu #inicio{display:flex}
   <div id="barra"><button id="bUltima">Última vaza</button><div id="aviso" role="status" aria-live="polite"></div><button id="bDica">Sugestão</button></div>
   <section id="inicio">
     <h1>Sueca</h1>
-    <p>Tu e a Amélia contra o Zé e o Toino</p>
-    <div class="bts"><button class="pri" id="bJogar">Jogar</button><button class="sec" id="bRegras0" style="min-height:52px">Regras</button></div>
+    <div class="modos">
+      <button class="pri" id="bOff">Jogar offline<small id="offTxt"></small></button>
+      <button class="pri cal" id="bWifi">Jogar por Wi-Fi<small>Com amigos, na mesma rede ou hotspot</small></button>
+      <button id="bRegras0">Regras</button>
+    </div>
     <div class="parede"></div>
   </section>
 </main>
@@ -115,14 +121,35 @@ dialog .lig{background:none;color:var(--azul);font-weight:700;width:100%;margin-
 .uv svg{display:block;width:100%;background:#fff;border-radius:7px;box-shadow:0 0 0 1px #24101430;margin-bottom:5px}.uv .g svg{box-shadow:0 0 0 4px var(--sol)}
 .op small{display:block;font-size:14px;line-height:1.25;opacity:.8}.at{background:var(--azul);color:#fff;padding:0 16px;flex:none}.at:disabled{opacity:.5}
 .cred{font-size:13px;text-align:center;margin:14px 0 0!important;opacity:.8}
+.pri[hidden],.lig[hidden]{display:none}
+.campo{display:block;font-weight:700;margin:12px 0}.campo input,.campo textarea{display:block;width:100%;font:500 17px/1.4 Figtree,system-ui,sans-serif;color:var(--tinta);background:#fff;border:2px solid #24101440;border-radius:12px;padding:10px 12px;margin-top:4px;user-select:text;-webkit-user-select:text}
+.campo textarea{height:110px;font-size:16px;resize:none;word-break:break-all}
+dialog .seg2{background:#24101414;font-weight:700;width:100%;margin-top:8px}
+.par2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fixo{position:sticky;bottom:0;background:var(--cal);padding:6px 0}.fixo button{margin:0!important;padding:4px 8px!important;font-size:16px!important;line-height:1.2;min-height:52px}
+.qr{width:min(280px,100%,36dvh);margin:8px auto}.qr svg{display:block;width:100%;border-radius:12px;box-shadow:0 0 0 1px #24101430}
+.lugs{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0!important;margin:0 0 10px!important}
+.lugs li{border-radius:10px;padding:8px 10px;font-weight:700;background:var(--sol);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lugs .vazio{background:none;box-shadow:inset 0 0 0 2px #24101430;font-weight:500}
+.eqs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.eqs div{border-radius:12px;padding:10px 12px;font-weight:700;background:#24101410}.eqs div:first-child{background:var(--sol)}
+.eqs small{display:block;font-size:14px;font-weight:500}.eqs span{display:block;overflow:hidden;text-overflow:ellipsis}
+.esc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 4px}
+.esc button{background:#24101414;font-weight:700;padding:8px 6px;overflow:hidden;text-overflow:ellipsis}.esc button[aria-pressed=true]{background:var(--azul);color:#fff}
+.cam{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:1;max-height:52dvh;margin:10px auto}.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam::after{content:"";position:absolute;inset:14%;border:3px solid var(--sol);border-radius:18px;pointer-events:none}
+.msg{font-weight:700;color:#a3142a}.msg:empty{display:none}
 </style>
+<dialog id="dRede"><div class="cab"></div><div class="corpo" id="rede"></div></dialog>
 <dialog id="dMenu"><div class="cab"></div><div class="corpo">
   <h2>Definições</h2><div id="ops"></div>
   <div class="op"><span>Atualizações<small id="atTxt" role="status"></small></span><button class="sec at" id="bAtual">Procurar</button></div>
   <h3>Estatísticas</h3><div class="st" id="stats"></div>
   <button class="pri" data-fecha>Continuar</button>
   <button class="lig" id="bRegras">Regras do jogo</button>
+  <button class="lig" id="bConv" hidden>Convidar jogador para a mesa</button>
   <button class="lig" id="bNovo">Começar partida nova</button>
+  <button class="lig" id="bSair"></button>
   <p class="cred">Sueca <span id="versao"></span><br>Designed and Developed by Bruno S. Gonçalves</p>
 </div></dialog>
 <dialog id="dRegras"><div class="cab"></div><div class="corpo">
@@ -135,11 +162,17 @@ dialog .lig{background:none;color:var(--azul);font-weight:700;width:100%;margin-
   <h3>Quanto vale cada mão</h3>
   <ul><li>61 a 90 pontos: 1 jogo</li><li>Capote, 91 pontos ou mais: 2 jogos</li><li>Bandeira, todas as vazas: 4 jogos</li><li>60 a 60: empate, ninguém marca</li></ul>
   <p>A partida ganha-se aos 4 jogos. Nesta app não é possível fazer renúncia: as cartas que não podes jogar ficam sombreadas. Podes desligar o sombreado nas definições, mas continuam proibidas.</p>
+  <h3>Equipas</h3>
+  <p>Antes de cada partida nova podes escolher o parceiro ou sortear. No fim da partida, continuam as mesmas equipas ou trocam.</p>
+  <h3>Jogar por Wi-Fi</h3>
+  <p>Todos têm de estar na mesma rede Wi-Fi ou no hotspot de um dos aparelhos. Quem cria a mesa convida os outros por código QR. Os lugares vazios são da ia, e a ia também joga por quem perder a ligação.</p>
   <button class="pri" data-fecha>Fechar</button>
 </div></dialog>
 <dialog id="dUltima"><div class="cab"></div><div class="corpo"><h2>Última vaza</h2><div class="uv" id="uv"></div><button class="pri" data-fecha>Fechar</button></div></dialog>
-<dialog id="dFim"><div class="cab"></div><div class="corpo"><h2 id="fTit"></h2><p id="fTxt"></p><div class="pl" id="fPl"></div><p id="fJogos"></p><button class="pri" id="bSeg"></button></div></dialog>
+<dialog id="dFim"><div class="cab"></div><div class="corpo"><h2 id="fTit"></h2><p id="fTxt"></p><div class="pl" id="fPl"></div><p id="fJogos"></p><p id="fEsp" role="status"></p><button class="pri" id="bSeg"></button><button class="seg2" id="bEq" hidden>Trocar equipas</button></div></dialog>
 <script src="motor.js"></script>
+<script src="libs/qrcode.js"></script>
+<script src="rede.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

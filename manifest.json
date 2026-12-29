@@ -1,7 +1,7 @@
 {
   "name": "Sueca",
   "short_name": "Sueca",
-  "description": "O jogo da sueca, para jogar offline",
+  "description": "O jogo da sueca, offline ou com amigos por Wi-Fi",
   "lang": "pt-PT",
   "id": "./",
   "start_url": "./",

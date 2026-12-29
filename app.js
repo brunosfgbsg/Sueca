@@ -1,8 +1,9 @@
 /* Ecrã da Sueca: desenha a mesa, trata dos toques e gere a partida. As regras estão em motor.js. */
 {
-const VERSAO = 'v0.03', ALVO = 4;
+const VERSAO = 'v0.04', ALVO = 4;
 const $ = id => document.getElementById(id);
-const NOMES = ['Tu', 'Zé', 'Amélia', 'Toino'];
+const IAS = ['Zé', 'Amélia', 'Toino', 'Celeste'];
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const NAIPES = ['espadas', 'copas', 'paus', 'ouros'];
 const DESENHO = [
   'M12 2C17 8 21.5 11 21.5 15A4.7 4.7 0 0 1 13.2 17.6Q13.5 20.5 15.5 22.5H8.5Q10.5 20.5 10.8 17.6A4.7 4.7 0 0 1 2.5 15C2.5 11 7 8 12 2Z',
@@ -14,7 +15,7 @@ const COR = ['#241014', '#c3182f', '#241014', '#c3182f'];
 /* ---------- Definições e memória ---------- */
 const ler = (k, d) => { try { return JSON.parse(localStorage.getItem('sueca.' + k)) ?? d; } catch { return d; } };
 const gravar = (k, v) => { try { localStorage.setItem('sueca.' + k, JSON.stringify(v)); } catch {} };
-const def = { nivel: 'normal', ritmo: 'normal', letras: 'pt', pontos: 'sim', sombra: 'sim', trunfos: 'nao', som: 'sim', ...ler('def', {}) };
+const def = { nivel: 'normal', ritmo: 'normal', letras: 'pt', pontos: 'sim', sombra: 'sim', trunfos: 'nao', som: 'sim', nome: '', ...ler('def', {}) };
 const est = { partidas: 0, vitorias: 0, maos: 0, ganhas: 0, capotes: 0, bandeiras: 0, ...ler('est', {}) };
 const OPCOES = [
   ['nivel', 'Dificuldade', [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']]],
@@ -25,6 +26,10 @@ const OPCOES = [
   ['trunfos', 'Contar trunfos jogados', [['sim', 'Sim'], ['nao', 'Não']]],
   ['som', 'Som', [['sim', 'Sim'], ['nao', 'Não']]]];
 let S = { fase: 'menu', jogos: [0, 0] }, corrida = 0, dica = -1;
+/* modo: 'offline'; 'host' (criou a mesa, manda no jogo); 'cliente' (entrou na mesa de outro, só recebe o que pode ver).
+   lug: quem está em cada lugar da mesa. tipo 'eu', 'ia' ou 'rede'; fora = caiu a ligação e joga a ia por ele. */
+let modo = 'offline', lug = [];
+const aDistancia = p => modo === 'host' && lug[p].tipo === 'rede' && !lug[p].fora;
 const ms = n => n * ({ lento: 1.6, normal: 1, rapido: .5 }[def.ritmo]);
 const espera = n => new Promise(r => setTimeout(r, n));
 
@@ -80,9 +85,10 @@ function desenhar() {
   document.documentElement.style.setProperty('--cw', cw + 'px');
   document.body.classList.toggle('menu', S.fase === 'menu');
   if (S.fase === 'menu') {
-    const e = Math.min(1.5, H * .30 / ch);
+    // O leque cabe no espaço livre por cima do título
+    const livre = document.querySelector('#inicio h1').offsetTop, e = Math.min(1.5, Math.max(.4, (livre - 14) / (ch * 1.25)));
     EL.forEach((_, c) => por(c, W / 2, -ch * 2));
-    [39, 29, 19, 9].forEach((c, i) => por(c, W / 2 + (i - 1.5) * cw * e * .56, H * .24 + Math.abs(i - 1.5) ** 2 * cw * .07, { rot: (i - 1.5) * 13, esc: e, z: i + 1, cima: true }));
+    [39, 29, 19, 9].forEach((c, i) => por(c, W / 2 + (i - 1.5) * cw * e * .56, livre / 2 - ch * e * .03 + Math.abs(i - 1.5) ** 2 * cw * e * .05, { rot: (i - 1.5) * 13, esc: e, z: i + 1, cima: true }));
     return;
   }
   const topoMao = H - seg - 10 - ch - (est2 ? ch * .64 : 0);
@@ -113,7 +119,7 @@ function desenhar() {
   S.vazas.forEach(v => { const g = Motor.vencedor(v, S.trunfo).p; v.forEach(j => por(j.c, [W / 2, W + cw, W / 2, -cw][g], [H + ch, cy, -ch, cy][g], { esc: .5, op: 0, cima: true })); });
   // Nomes
   const lado = cw * (baixo ? .5 : .85) + 26, pos = [[0, 0], [W - 38, cy - lado], baixo ? [W / 2 - cw * 2, 20] : [W / 2, ch * .4 + 17], [40, cy - lado]];
-  [1, 2, 3].forEach(p => { const n = $('n' + p); n.style.left = pos[p][0] + 'px'; n.style.top = pos[p][1] + 'px'; n.textContent = NOMES[p]; n.classList.toggle('vez', vez === p); if (S.dador === p) n.insertAdjacentHTML('beforeend', ' <small>dá</small>'); });
+  [1, 2, 3].forEach(p => { const n = $('n' + p); n.style.left = pos[p][0] + 'px'; n.style.top = pos[p][1] + 'px'; n.textContent = S.nomes[p]; n.classList.toggle('vez', vez === p); if (S.dador === p) n.insertAdjacentHTML('beforeend', ' <small>dá</small>'); });
   $('n0').style.display = 'none';
   $('barra').style.top = yb + 'px';
   $('bUltima').disabled = !S.vazas.length;
@@ -154,13 +160,16 @@ function som(f = 1) {
 }
 
 /* ---------- Partida ---------- */
-const guardar = () => gravar('jogo', S.fase === 'menu' ? null : S);
+const guardar = () => { if (modo === 'offline') { if (S.fase !== 'menu') gravar('jogo', S); } else if (modo === 'host') difundir(); };
+const nomeDe = j => j.tipo === 'eu' && modo === 'offline' ? 'Tu' : j.nome + (j.fora ? ' (ia)' : '');
 function novaPartida() { S = { jogos: [0, 0], dador: (Math.random() * 4) | 0 }; novaMao(); }
-async function novaMao() {
-  const eu = ++corrida; dica = -1;
-  const jogos = S.jogos, W = $('mesa').clientWidth, H = $('mesa').clientHeight;
-  S = { fase: 'mao', jogos, ...Motor.novaMao(S.dador) };
-  guardar(); avisar('');
+function novaMao() {
+  S = { fase: 'mao', id: Math.random(), jogos: S.jogos, nomes: ['Tu', ...lug.slice(1).map(nomeDe)], ...Motor.novaMao(S.dador) };
+  guardar(); distribuir();
+}
+async function distribuir() {
+  const eu = ++corrida, W = $('mesa').clientWidth, H = $('mesa').clientHeight; dica = -1;
+  avisar('');
   // As cartas partem do meio e são distribuídas
   EL.forEach((d, c) => { d.style.transition = 'none'; por(c, W / 2, H * .4); });
   void $('mesa').offsetWidth;
@@ -173,6 +182,7 @@ async function novaMao() {
 }
 async function correr() {
   const eu = ++corrida;
+  if (modo === 'cliente') { desenhar(); return avisoBase(); }
   while (S.fase === 'mao') {
     desenhar(); avisoBase();
     if (S.vaza.length === 4) {
@@ -182,7 +192,7 @@ async function correr() {
       guardar(); desenhar(); await espera(ms(260)); if (eu !== corrida) return;
       continue;
     }
-    if (S.vez === 0) return;
+    if (S.vez === 0 || aDistancia(S.vez)) return;
     await espera(ms(520)); if (eu !== corrida) return;
     Motor.jogar(S, Motor.escolher(S, S.vez, def.nivel)); som(); guardar();
   }
@@ -191,16 +201,22 @@ function tocar(c) {
   if (S.fase !== 'mao' || S.vaza.length === 4 || !S.maos[0].includes(c)) return;
   if (S.vez !== 0) return;
   if (!Motor.legais(S.maos[0], S.vaza).includes(c)) return avisar('Tens de assistir a ' + NAIPES[Motor.naipe(S.vaza[0].c)], 1800);
-  dica = -1; clearTimeout(tAviso); Motor.jogar(S, c); som(1.3); guardar(); correr();
+  dica = -1; clearTimeout(tAviso);
+  if (modo === 'cliente') anfitriao?.enviar({ t: 'joga', c, n: S.vazas.length });
+  Motor.jogar(S, c); som(1.3); guardar(); correr();
 }
 function acabarMao() {
   const r = Motor.resultado(S.pontos, S.nVazas);
   if (r.equipa >= 0) S.jogos[r.equipa] = Math.min(ALVO, S.jogos[r.equipa] + r.jogos);
   S.fase = 'fim'; S.res = r; S.acabou = S.jogos.some(j => j >= ALVO);
+  contar(); guardar(); mostrarFim();
+}
+function contar() {
+  const r = S.res;
   est.maos++;
   if (r.equipa === 0) { est.ganhas++; if (r.nome === 'Capote') est.capotes++; if (r.nome === 'Bandeira') est.bandeiras++; }
   if (S.acabou) { est.partidas++; if (S.jogos[0] >= ALVO) est.vitorias++; }
-  gravar('est', est); guardar(); mostrarFim();
+  gravar('est', est);
 }
 function mostrarFim() {
   desenhar(); avisar('');
@@ -209,12 +225,13 @@ function mostrarFim() {
   $('fTxt').textContent = r.equipa < 0 ? 'Ninguém marca nesta mão.' : (r.equipa ? 'Eles marcam ' : 'Marcamos ') + (r.jogos === 1 ? '1 jogo.' : r.jogos + ' jogos.') + (r.nome === 'Bandeira' ? ' Todas as vazas para o mesmo lado.' : r.nome === 'Capote' ? ' Foram mais de 90 pontos.' : '');
   $('fPl').innerHTML = ['Nós', 'Eles'].map((x, t) => `<div class="${r.equipa === t ? 'v' : ''}">${x}<b>${S.pontos[t]}</b>${S.nVazas[t]} ${S.nVazas[t] === 1 ? 'vaza' : 'vazas'}</div>`).join('');
   $('fJogos').textContent = `Partida: nós ${S.jogos[0]}, eles ${S.jogos[1]}. Ganha quem chegar aos ${ALVO}.`;
-  $('bSeg').textContent = S.acabou ? 'Nova partida' : 'Próxima mão';
+  $('bSeg').textContent = S.acabou ? 'Continuar com as mesmas equipas' : 'Próxima mão';
+  $('bSeg').hidden = modo === 'cliente'; $('bEq').hidden = modo === 'cliente' || !S.acabou;
+  $('fEsp').textContent = modo !== 'cliente' ? '' : S.acabou ? `${S.dono} decide se trocam de equipas.` : `À espera de que ${S.dono} continue.`;
   if (!$('dFim').open) $('dFim').showModal();
 }
 
 /* ---------- Botões ---------- */
-$('bJogar').onclick = novaPartida;
 $('bSeg').onclick = () => { $('dFim').close(); if (S.acabou) return novaPartida(); S.dador = (S.dador + 1) % 4; novaMao(); };
 $('dFim').addEventListener('cancel', e => e.preventDefault());
 $('bDica').onclick = () => {
@@ -225,7 +242,7 @@ $('bDica').onclick = () => {
 $('bUltima').onclick = () => {
   const v = S.vazas?.at(-1); if (!v) return;
   const g = Motor.vencedor(v, S.trunfo).p;
-  $('uv').innerHTML = v.map(j => `<div class="${j.p === g ? 'g' : ''}">${face(j.c)}${NOMES[j.p]}</div>`).join('');
+  $('uv').innerHTML = v.map(j => `<div class="${j.p === g ? 'g' : ''}">${face(j.c)}${esc(S.nomes[j.p])}</div>`).join('');
   $('dUltima').showModal();
 };
 function menu() {
@@ -239,11 +256,22 @@ $('ops').onclick = e => {
   if (b.dataset.k === 'letras') pintar();
   desenhar();
 };
-$('bMenu').onclick = () => { menu(); $('dMenu').showModal(); };
+$('bMenu').onclick = () => {
+  const j = S.fase !== 'menu';
+  menu(); $('bNovo').hidden = !j || modo === 'cliente'; $('bConv').hidden = !j || modo !== 'host' || !lug.some(vaga);
+  $('bSair').hidden = !j; $('bSair').textContent = modo === 'offline' ? 'Voltar ao ecrã inicial' : 'Sair da mesa'; $('dMenu').showModal();
+};
 $('bRegras').onclick = $('bRegras0').onclick = () => $('dRegras').showModal();
-$('bNovo').onclick = () => { $('dMenu').close(); novaPartida(); };
+$('bNovo').onclick = () => { $('dMenu').close(); trocarEquipas(true); };
+$('bEq').onclick = () => { $('dFim').close(); trocarEquipas(false); };
+$('bConv').onclick = () => { $('dMenu').close(); abrirMesa(); };
+$('bSair').onclick = () => {
+  if (modo !== 'offline' && !$('bSair').dataset.certo) { $('bSair').dataset.certo = 1; $('bSair').textContent = 'Toca outra vez para sair da mesa'; return; }
+  $('dMenu').close(); inicio();
+};
+$('dMenu').addEventListener('close', () => delete $('bSair').dataset.certo);
 document.querySelectorAll('[data-fecha]').forEach(b => b.onclick = () => b.closest('dialog').close());
-document.querySelectorAll('dialog:not(#dFim)').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+document.querySelectorAll('dialog:not(#dFim):not(#dRede)').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]') || S.fase !== 'mao' || e.metaKey || e.ctrlKey || e.altKey) return;
   const m = ordenar(S.maos[0]);
@@ -254,16 +282,305 @@ addEventListener('keydown', e => {
 $('versao').textContent = VERSAO;
 new ResizeObserver(() => desenhar()).observe($('mesa'));
 
-/* ---------- Arranque: retoma a partida guardada ---------- */
-function arrancar(d) {
-  const g = d?.jogo || ler('jogo', null);
-  pintar();
-  if (g?.maos && g.jogos) S = g;
-  desenhar();
-  if (S.fase === 'fim') mostrarFim(); else if (S.fase === 'mao') correr();
+/* ---------- Janela das mesas: equipas, convites e ligações ---------- */
+let jogadores = [], par = 2, ecra = '', convite = null, resposta = null, anfitriao = null, desligaCam = null, msgRede = '', lado = 'environment', contada = 0, cancela = null, vigia = null;
+const LUGAR = () => `${location.origin}${location.pathname}#m=`;
+const meuId = ler('id', null) || (() => { const i = Math.random().toString(36).slice(2, 12); gravar('id', i); return i; })();
+const meuNome = d => def.nome || d;
+const vaga = j => j.tipo === 'ia' || j.fora;
+const jaJogo = () => S.fase !== 'menu';
+const ias = usados => IAS.filter(n => !usados.includes(n)).map(nome => ({ tipo: 'ia', nome }));
+const ERROS = { codigo: 'Esse código não é da Sueca.', trocado: 'Esse código é do outro passo. Confirma qual deves ler.', versao: 'Os aparelhos têm versões diferentes da Sueca. Atualizem os dois.', usado: 'Essa resposta é de um convite antigo. O teu amigo tem de ler o código que está agora aqui.' };
+const erroDe = e => ERROS[e?.message] || (e?.name === 'NotAllowedError' ? 'Sem acesso à câmara. Autoriza-a nas definições do aparelho ou cola o código.' : e?.name === 'NotFoundError' ? 'Este aparelho não tem câmara. Cola o código.' : 'Não consegui. Tenta outra vez.');
+
+const BT = (a, t, cls = 'pri') => `<button class="${cls}" data-a="${a}">${t}</button>`;
+const lista = ns => `<ul class="lugs">${[0, 1, 2, 3].map(i => ns[i] ? `<li>${esc(ns[i])}</li>` : '<li class="vazio">Livre</li>').join('')}</ul>`;
+const equipas = (a, b, ta, tb) => `<div class="eqs"><div><small>${ta}</small>${a.map(n => `<span>${esc(n)}</span>`).join('')}</div><div><small>${tb}</small>${b.map(n => `<span>${esc(n)}</span>`).join('')}</div></div>`;
+const comIA = j => (j.tipo === 'eu' ? 'Tu' : j.nome) + (vaga(j) ? ' (ia)' : '');
+const campoNome = () => `<label class="campo">O teu nome<input id="iNome" maxlength="14" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${esc(def.nome)}"></label>`;
+const MSG = () => `<p class="msg" role="status">${esc(msgRede)}</p>`;
+const ECRAS = {
+  entrada: () => `<h2>Jogar por Wi-Fi</h2><p>Liguem todos os aparelhos à mesma rede Wi-Fi.</p><p><b>Não há rede?</b> Um de vocês liga o hotspot do telemóvel (no iPhone: Definições &gt; Hotspot Pessoal) e os outros entram nessa rede.</p>${campoNome()}${MSG()}${BT('criar', 'Criar mesa')}${BT('entrar', 'Entrar numa mesa', 'seg2')}${BT('inicio', 'Voltar', 'lig')}`,
+  mesa: () => {
+    const ns = (jaJogo() ? lug : jogadores).filter(j => jaJogo() || !vaga(j)), cheia = jaJogo() ? !lug.some(vaga) : ns.length > 3;
+    const meio = cheia ? '<p>Estão todos. Podem começar.</p>' : !convite ? '<p>A preparar o convite…</p>' : convite.aceite ? '<p role="status">A ligar…</p>'
+      : `<p><b>1.</b> O teu amigo aponta a câmara do telemóvel a este código.</p><div class="qr">${Rede.qr(LUGAR() + convite.codigo)}</div><p><b>2.</b> Depois lê aqui o código que aparecer no aparelho dele.</p>`;
+    const le = convite && !convite.aceite && !cheia;
+    return `<h2>${jaJogo() ? 'Convidar jogador' : 'A tua mesa'}</h2>${lista(ns.map(comIA))}${MSG()}${meio}<div class="${le ? 'par2 fixo' : ''}">${le ? BT('lerR', 'Ler a resposta') : ''}${BT('avancar', jaJogo() ? 'Voltar ao jogo' : cheia ? 'Escolher equipas' : 'Avançar para o jogo', le ? 'seg2' : 'pri')}</div>${!jaJogo() && !cheia ? '<p class="cred">Os lugares livres ficam para a ia.</p>' : ''}${le ? `<div class="par2">${BT('enviar', 'Enviar convite', 'lig')}${BT('colar', 'Colar resposta', 'lig')}</div>` : ''}${jaJogo() ? '' : BT('inicio', 'Fechar a mesa', 'lig')}`;
+  },
+  equipas: () => {
+    const o = [1, 2, 3].filter(i => i !== par);
+    return `<h2>Equipas</h2><p>Escolhe o teu parceiro ou sorteia.</p><div class="esc" role="group" aria-label="Parceiro">${[1, 2, 3].map(i => `<button data-par="${i}" aria-pressed="${i === par}">${esc(comIA(jogadores[i]))}</button>`).join('')}</div>${BT('sortear', 'Sortear equipas', 'seg2')}${equipas(['Tu', comIA(jogadores[par])], o.map(i => comIA(jogadores[i])), 'Nós', 'Eles')}${BT('comecar', 'Começar a partida')}${cancela ? BT('cancelar', 'Voltar', 'lig') : ''}`;
+  },
+  camara: () => `<h2>${modo === 'host' ? 'Ler a resposta' : 'Entrar numa mesa'}</h2><p>${modo === 'host' ? 'Aponta ao código que está no aparelho do teu amigo.' : 'Aponta ao código que está no aparelho de quem criou a mesa.'}</p><div class="cam"><video id="vid" playsinline muted autoplay></video></div>${MSG()}${BT('virar', 'Trocar de câmara', 'seg2')}${BT('colar', 'Colar o código', 'lig')}${BT('atras', 'Voltar', 'lig')}`,
+  colar: () => `<h2>Colar o código</h2><label class="campo">${modo === 'host' ? 'Resposta que o teu amigo te enviou' : 'Convite que recebeste'}<textarea id="iCod" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>${MSG()}${BT('usar', 'Continuar')}${BT('atras', 'Voltar', 'lig')}`,
+  convite: () => `<h2>Mesa de ${esc(resposta.mesa)}</h2><p>Confirma que estás na mesma rede Wi-Fi ou no mesmo hotspot.</p>${campoNome()}${MSG()}${BT('aceitar', 'Entrar')}${BT('inicio', 'Voltar', 'lig')}`,
+  resposta: () => `<h2>Quase lá</h2>${!resposta.codigo ? '<p>A preparar a resposta…</p>' : `<p>Mostra este código a ${esc(resposta.mesa)}, que o lê em <b>Ler a resposta</b>. Mantém este ecrã aberto.</p><div class="qr">${Rede.qr(resposta.codigo)}</div>${MSG()}${BT('copiar', 'Enviar resposta em texto', 'seg2')}`}${BT('inicio', 'Cancelar', 'lig')}`,
+  sala: () => {
+    const s = resposta.sala, eq = s.etapa === 'equipas' && s.eu != null, meu = eq && (s.eu === 0 || s.eu === s.par) ? [0, s.par] : [1, 2, 3].filter(i => i !== s.par), eles = [0, 1, 2, 3].filter(i => !meu.includes(i));
+    const n = i => i === s.eu ? 'Tu' : s.jog[i];
+    return `<h2>Mesa de ${esc(s.dono)}</h2>${eq ? equipas(meu.map(n), eles.map(n), 'Nós', 'Eles') : lista(s.jog.map((x, i) => i === s.eu ? 'Tu' : x))}<p role="status">${esc(eq ? `${s.dono} está a formar as equipas.` : `Estás na mesa. ${s.dono} avança quando quiser.`)}</p>${BT('inicio', 'Sair da mesa', 'lig')}`;
+  },
+  perdida: () => `<h2>Ligação perdida</h2><p>${esc(msgRede)}</p>${BT('entrar', 'Entrar outra vez')}${BT('inicio', 'Voltar ao início', 'lig')}`
+};
+function ver(e, msg = '') {
+  if (e !== 'camara') { desligaCam?.(); desligaCam = null; }
+  if ($('iNome')) guardarNome();
+  ecra = e; msgRede = msg; $('rede').innerHTML = ECRAS[e]();
+  if (!$('dRede').open) $('dRede').showModal();
+  $('dRede').scrollTop = 0;
+  if (modo === 'host' && !jaJogo()) difundirSala();
 }
+function dizer(t) { msgRede = t; const m = $('rede').querySelector('.msg'); if (m) m.textContent = t; }
+function fecharRede() { desligaCam?.(); desligaCam = null; if ($('iNome')) guardarNome(); ecra = ''; if ($('dRede').open) $('dRede').close(); }
+function guardarNome() { def.nome = $('iNome').value.trim().slice(0, 14); gravar('def', def); }
+const largarConvite = () => { convite?.fechar(); convite = null; };
+
+/* Ecrã inicial */
+function inicio() {
+  corrida++; largarConvite(); cancela = null;
+  for (const j of new Set([...lug, ...jogadores])) { j.liga?.enviar({ t: 'adeus' }); j.liga?.fechar(); }
+  if (anfitriao) { anfitriao.enviar({ t: 'adeus' }); anfitriao.fechar(); anfitriao = null; }
+  resposta?.fechar?.(); resposta = null;
+  modo = 'offline'; lug = []; jogadores = []; S = { fase: 'menu', jogos: [0, 0] }; dica = -1;
+  fecharRede(); if ($('dFim').open) $('dFim').close();
+  avisar(''); acordado(false); textoInicio(); desenhar();
+}
+const guardado = () => { const g = ler('jogo', null); return g?.maos && g.jogos ? g : null; };
+function textoInicio() { const g = guardado(); $('offTxt').textContent = g ? `Continuar a partida (${g.jogos[0]} a ${g.jogos[1]})` : 'Com jogadores ia'; }
+const lugaresOffline = g => (g?.nomes || ['Tu', 'Zé', 'Amélia', 'Toino']).map((nome, i) => ({ tipo: i ? 'ia' : 'eu', nome }));
+function retomar(g) {
+  modo = 'offline'; lug = lugaresOffline(g); S = { ...g, nomes: lug.map(j => j.nome) };
+  if (S.fase === 'fim') mostrarFim(); else correr();
+}
+$('bOff').onclick = () => {
+  const g = guardado(); if (g) return retomar(g);
+  modo = 'offline'; jogadores = lugaresOffline(); par = 2; cancela = inicio; ver('equipas');
+};
+$('bWifi').onclick = () => { cancela = null; ver('entrada', Rede.existe ? '' : 'Este navegador não permite ligar aparelhos entre si.'); };
+
+/* Equipas. Durante uma partida, "Voltar" regressa a ela sem mudar nada. */
+function trocarEquipas(podeVoltar) {
+  jogadores = lug.slice(); par = 2; cancela = podeVoltar ? () => { fecharRede(); if (S.fase === 'fim') mostrarFim(); } : null; ver('equipas');
+}
+function comecar() {
+  const [a, b] = [1, 2, 3].filter(i => i !== par);
+  lug = [jogadores[0], jogadores[a], jogadores[par], jogadores[b]]; jogadores = []; cancela = null;
+  fecharRede(); if ($('dFim').open) $('dFim').close(); novaPartida();
+}
+
+/* Quem cria a mesa */
+async function criarMesa() {
+  modo = 'host'; jogadores = [{ tipo: 'eu', nome: meuNome('Anfitrião') }]; acordado(true); ver('mesa');
+  // Com a câmara autorizada, o iPhone inclui o seu endereço na rede no convite, o que torna a ligação mais segura de acertar
+  let s; try { s = await Rede.camara('environment'); } catch {}
+  if (modo === 'host') await novoConvite();
+  Rede.parar(s);
+}
+function abrirMesa() { ver('mesa'); novoConvite(); }
+async function novoConvite(msg = '') {
+  largarConvite(); clearTimeout(vigia);
+  const livres = jaJogo() ? lug.some(vaga) : jogadores.length < 4;
+  ver('mesa', msg); if (!livres) return;
+  let c; try { c = await Rede.convidar(meuNome('Anfitrião')); } catch { return dizer('Não consegui preparar o convite. Fecha a mesa e tenta outra vez.'); }
+  if (modo !== 'host' || !['mesa', 'camara', 'colar'].includes(ecra) || convite) return c.fechar();
+  convite = c; if (ecra === 'mesa') ver('mesa', msg);
+  c.ligado.then(l => { clearTimeout(vigia); if (convite === c) convite = null; receber(l); });
+}
+async function aceitarResposta(cod) {
+  const c = convite; if (!c) return;
+  await c.aceitar(cod);
+  c.aceite = true; ver('mesa'); clearTimeout(vigia);
+  vigia = setTimeout(() => { if (convite === c) novoConvite('Não consegui ligar. Confirmem que estão os dois na mesma rede e tentem outra vez.'); }, 20000);
+}
+function receber(l) {
+  let j = null;
+  l.aoReceber = m => {
+    if (m.t === 'ola' && !j) {
+      const nome = String(m.nome || '').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Jogador ' + ((jaJogo() ? lug : jogadores).filter(x => x.tipo === 'rede').length + 2), id = String(m.id);
+      j = sentar(nome, id, l);
+      if (!j) { l.enviar({ t: 'cheia' }); l.fechar(); return; }
+      return;
+    }
+    if (!j || j.liga !== l) return;
+    if (j.fora && m.t !== 'adeus') voltou(j);
+    if (m.t === 'joga') jogou(j, m); else if (m.t === 'adeus') { saiu(j); l.fechar(); }
+  };
+  l.aoFechar = () => j && j.liga === l && saiu(j);
+  l.aoSilencio = t => { if (t >= 12500 && j && j.liga === l && !j.fora && jaJogo()) saiu(j); };
+}
+function sentar(nome, id, liga) {
+  const todos = jaJogo() ? lug : jogadores;
+  let j = todos.find(x => x.id === id);
+  if (j) { if (j.liga !== liga) j.liga?.fechar(); Object.assign(j, { liga, nome }); }
+  else {
+    j = { tipo: 'rede', nome, id, liga };
+    if (!jaJogo()) { if (jogadores.length > 3) return null; jogadores.push(j); }
+    else { const p = lug.findIndex(vaga); if (p < 0) return null; lug[p].liga?.fechar(); lug[p] = j; }
+  }
+  if (jaJogo()) { voltou(j); if (['mesa', 'camara', 'colar'].includes(ecra)) fecharRede(); avisar(`${nome} entrou na mesa`, 2500); }
+  else if (['mesa', 'camara', 'colar'].includes(ecra)) novoConvite();
+  return j;
+}
+function mudou() { S.nomes = ['Tu', ...lug.slice(1).map(nomeDe)]; guardar(); desenhar(); if (S.fase === 'mao') correr(); }
+function voltou(j) { j.fora = false; if (jaJogo() && lug.includes(j)) mudou(); else if (ecra === 'equipas') ver('equipas'); }
+function saiu(j) {
+  if (jaJogo() && lug.includes(j)) { if (j.fora) return; j.fora = true; mudou(); avisar(`${j.nome} saiu. Joga a ia no seu lugar`, 3000); if (ecra === 'equipas') ver('equipas'); return; }
+  const i = jogadores.indexOf(j); if (i < 0) return;
+  if (ecra === 'equipas') { jogadores[i] = ias(jogadores.map(x => x.nome))[0]; ver('equipas'); }
+  else { jogadores.splice(i, 1); if (ecra !== 'mesa') return difundirSala(); if (convite) ver('mesa'); else novoConvite(); }
+}
+function jogou(j, m) {
+  const p = lug.indexOf(j);
+  if (S.fase !== 'mao' || S.vaza.length === 4 || S.vez !== p || m.n !== S.vazas.length || !Motor.jogar(S, m.c)) return j.liga.enviar(vista(p));
+  som(); guardar(); correr();
+}
+// O que o lugar q pode ver, rodado para ele ficar no lugar 0. As cartas dos outros vão só em número.
+function vista(q) {
+  const r = p => (p - q + 4) % 4, t2 = a => q % 2 ? [a[1], a[0]] : a, v = vz => vz.map(j => ({ p: r(j.p), c: j.c })), roda = a => a.map((_, i) => a[(i + q) % 4]);
+  const nomes = roda(lug.map(nomeDe)); nomes[0] = 'Tu';
+  return { t: 'jogo', id: S.id, fase: S.fase, jogos: t2(S.jogos), pontos: t2(S.pontos), nVazas: t2(S.nVazas), dador: r(S.dador), vez: r(S.vez), trunfo: S.trunfo, cartaTrunfo: S.cartaTrunfo,
+    vazas: S.vazas.map(v), vaza: v(S.vaza), mao: S.maos[q], n: roda(S.maos.map(m => m.length)), nomes, dono: lug[0].nome, acabou: S.acabou,
+    res: S.res && { ...S.res, equipa: S.res.equipa < 0 ? -1 : S.res.equipa ^ (q & 1) } };
+}
+function difundir() { lug.forEach((j, p) => { if (j.tipo === 'rede' && !j.fora) j.liga.enviar(vista(p)); }); }
+function difundirSala() {
+  const jog = jogadores.map(j => j.nome + (vaga(j) ? ' (ia)' : ''));
+  jogadores.forEach((j, eu) => j.liga?.enviar({ t: 'sala', dono: jogadores[0].nome, jog, eu, par, etapa: ecra === 'equipas' ? 'equipas' : 'mesa' }));
+}
+
+/* Quem entra na mesa */
+function lerConvite(cod) { const mesa = Rede.espreitar(cod); resposta?.fechar?.(); resposta = { mesa, convite: cod }; }
+async function entrarNaMesa() {
+  modo = 'cliente'; const r = resposta; acordado(true); ver('resposta');
+  try {
+    const x = await Rede.responder(r.convite, meuNome('Jogador'));
+    if (resposta !== r) return x.fechar();
+    Object.assign(r, { codigo: x.codigo, fechar: x.fechar }); ver('resposta');
+    const l = await x.ligado; if (resposta !== r) return l.fechar();
+    r.fechar = null; anfitriao = l; l.enviar({ t: 'ola', id: meuId, nome: def.nome });
+    l.aoReceber = m => { if (anfitriao === l) ouvir(m); };
+    l.aoFechar = () => { if (anfitriao === l) perdeu('Deixei de conseguir falar com a mesa. Pede um convite novo a quem a criou para voltares ao teu lugar.'); };
+    l.aoSilencio = t => { if (anfitriao !== l) return; if (t >= 60000) { l.fechar(); l.aoFechar(); } else if (t >= 7500) avisar('À espera da mesa…', 4000); };
+  } catch (e) { if (resposta === r) ver('entrada', erroDe(e)); }
+}
+function perdeu(porque) {
+  corrida++; anfitriao = null; resposta = null; S = { fase: 'menu', jogos: [0, 0] };
+  document.querySelectorAll('dialog[open]').forEach(d => d.close()); avisar(''); desenhar(); ver('perdida', porque);
+}
+function ouvir(m) {
+  if (m.t === 'adeus') { const l = anfitriao; perdeu('Quem criou a mesa fechou-a.'); l.fechar(); }
+  else if (m.t === 'cheia') { const l = anfitriao; perdeu('A mesa já está cheia.'); l.fechar(); }
+  else if (m.t === 'sala') { if ($('dFim').open) $('dFim').close(); resposta.sala = m; ver('sala'); }
+  else if (m.t === 'jogo') aplicar(m);
+}
+/* Recebe o estado visível. As cartas escondidas dos outros são sorteadas só para haver versos na mesa:
+   quando alguém joga uma carta, ela troca de lugar com um verso da mão dessa pessoa. */
+function aplicar(m) {
+  const { mao, n, t, ...v } = m, antes = S, outra = antes.id !== v.id, saidas = [...v.vazas, v.vaza].flat();
+  let maos = null;
+  if (!outra && antes.maos) {
+    maos = antes.maos.map(x => x.slice());
+    for (const { p, c } of saidas) {
+      const q = maos.findIndex(x => x.includes(c)); if (q < 0) continue;
+      if (q !== p && p && q) {
+        const x = maos[p].find(k => k !== v.cartaTrunfo) ?? maos[p][0];
+        maos[q][maos[q].indexOf(c)] = x; maos[p][maos[p].indexOf(x)] = c;
+        const a = EL[c], b = EL[x], [ta, tb] = [a.style.transform, b.style.transform];
+        for (const [d, k] of [[a, tb], [b, ta]]) { d.style.transition = 'none'; d.style.transform = k; }
+        void a.offsetWidth; a.style.transition = b.style.transition = '';
+      }
+      maos.forEach(k => { const i = k.indexOf(c); if (i >= 0) k.splice(i, 1); });
+    }
+    maos[0] = mao;
+    if (maos.some((x, p) => x.length !== n[p])) maos = null;
+  }
+  if (!maos) {
+    const vistas = new Set([...mao, ...saidas.map(j => j.c)]), poe = !vistas.has(v.cartaTrunfo) && v.dador; if (poe) vistas.add(v.cartaTrunfo);
+    const resto = [...Array(40).keys()].filter(c => !vistas.has(c)).sort(() => Math.random() - .5);
+    maos = n.map((k, p) => !p ? mao : p === poe ? [v.cartaTrunfo, ...resto.splice(0, k - 1)] : resto.splice(0, k));
+  }
+  S = { ...v, maos }; dica = -1; resposta.sala = null;
+  if (ecra) fecharRede();
+  if (S.fase !== 'fim' && $('dFim').open) $('dFim').close();
+  if (outra && S.fase === 'mao' && !saidas.length) return distribuir();
+  if (S.vaza.length && S.vaza.length !== antes.vaza?.length) som();
+  if (S.fase === 'fim') { corrida++; if (contada !== S.id) { contada = S.id; contar(); } mostrarFim(); } else correr();
+}
+
+/* Botões da janela */
+const partilhar = async (dados, texto) => {
+  try { if (navigator.share) return await navigator.share(dados); await navigator.clipboard.writeText(texto); dizer('Copiado. Cola-o numa mensagem.'); }
+  catch (e) { if (e?.name !== 'AbortError') dizer('Não consegui partilhar neste aparelho.'); }
+};
+async function abrirCamara() {
+  ver('camara'); const v = $('vid'); let ultimo = '';
+  try {
+    const pára = await Rede.ler(v, lado, cod => {
+      if (cod === ultimo) return false; ultimo = cod;
+      try { if (modo === 'host') { usarCodigo(cod); return true; } lerConvite(cod); setTimeout(entrarNaMesa); return true; } catch (e) { dizer(erroDe(e)); return false; }
+    });
+    if ($('vid') !== v) pára(); else desligaCam = pára;
+  } catch (e) { if ($('vid') === v) dizer(erroDe(e)); }
+}
+async function usarCodigo(cod) {
+  try { if (modo === 'host') await aceitarResposta(cod); else { lerConvite(cod); await entrarNaMesa(); } }
+  catch (e) { if (modo === 'host') ver('mesa', erroDe(e)); else dizer(erroDe(e)); }
+}
+const ACOES = {
+  inicio, comecar, criar: criarMesa, lerR: abrirCamara, colar: () => ver('colar'),
+  entrar() { modo = 'cliente'; resposta = null; abrirCamara(); },
+  cancelar: () => cancela(),
+  sortear() {
+    const [a, ...r] = jogadores; for (let i = 2; i; i--) { const k = Math.random() * (i + 1) | 0; [r[i], r[k]] = [r[k], r[i]]; }
+    jogadores = [a, ...r]; par = 1 + (Math.random() * 3 | 0); ver('equipas');
+  },
+  avancar() {
+    largarConvite(); clearTimeout(vigia);
+    if (jaJogo()) return fecharRede();
+    const f = ias(jogadores.map(j => j.nome)); while (jogadores.length < 4) jogadores.push(f.shift());
+    par = 2; cancela = () => { jogadores = jogadores.filter(j => j.tipo !== 'ia'); novoConvite(); }; ver('equipas');
+  },
+  virar() { desligaCam?.(); desligaCam = null; lado = lado === 'user' ? 'environment' : 'user'; abrirCamara(); },
+  atras() { if (modo === 'host') ver('mesa'); else inicioRede(); },
+  usar: () => usarCodigo($('iCod').value), aceitar: entrarNaMesa,
+  enviar: () => partilhar({ title: 'Sueca', text: 'Entra na minha mesa da Sueca', url: LUGAR() + convite.codigo }, LUGAR() + convite.codigo),
+  copiar: () => partilhar({ text: resposta.codigo }, resposta.codigo)
+};
+function inicioRede() { modo = 'offline'; resposta = null; ver('entrada'); }
+$('rede').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ($('iNome')) guardarNome();
+  if (b.dataset.par) { par = +b.dataset.par; return ver('equipas'); }
+  if (!Rede.existe && ['criar', 'entrar', 'aceitar'].includes(b.dataset.a)) return dizer('Este navegador não permite ligar aparelhos entre si.');
+  ACOES[b.dataset.a]();
+};
+$('dRede').addEventListener('cancel', e => e.preventDefault());
+
+/* Ecrã sempre ligado durante o jogo por Wi-Fi: se o aparelho adormecer, a ligação cai */
+let luz = null, querLuz = false;
+async function acordado(sim) {
+  querLuz = sim;
+  try { if (!sim) { await luz?.release(); luz = null; } else if (!document.hidden) luz = await navigator.wakeLock?.request('screen'); } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (querLuz && !document.hidden) acordado(true); });
+
+/* ---------- Arranque: mostra o ecrã inicial, ou o convite se a app foi aberta por um ---------- */
+function porEndereco() {
+  const m = location.hash.match(/^#m=(.+)/); if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (modo !== 'offline') return;
+  if (jaJogo()) inicio();
+  try { lerConvite(m[1]); ver('convite'); } catch (e) { ver('entrada', erroDe(e)); }
+}
+function arrancar(d) {
+  pintar(); textoInicio(); desenhar();
+  if (d?.jogo?.maos) retomar(d.jogo);
+  porEndereco();
+}
+addEventListener('hashchange', porEndereco);
 const quente = window.claude?.hot;
-quente?.snapshot?.(() => ({ jogo: S.fase === 'menu' ? null : S }));
+quente?.snapshot?.(() => ({ jogo: S.fase === 'menu' || modo !== 'offline' ? null : S }));
 if (quente?.ready) quente.ready(arrancar); else arrancar(quente?.data);
 
 /* ---------- Atualizações ---------- */
