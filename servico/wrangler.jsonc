@@ -1,0 +1,12 @@
+{
+  // Serviço que mostra as mesas livres. Instalado na Cloudflare a partir desta pasta (ver LEIA-ME.md).
+  "name": "sueca-mesas",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": { "ORIGENS": "https://brunosfgbsg.github.io" },
+  "durable_objects": { "bindings": [{ "name": "SALAO", "class_name": "Salao" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Salao"] }]
+}
