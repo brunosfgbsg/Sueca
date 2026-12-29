@@ -75,7 +75,7 @@ const Rede = (() => {
   }
 
   /* ---------- Serviço das mesas: lista as mesas livres e passa convites e respostas. O jogo não passa por aqui ---------- */
-  const SERVICO = '';
+  const SERVICO = 'wss://sueca-mesas.brunosfg.workers.dev/v1';
   // aoLigar corre em cada ligação (também depois de uma quebra); aoFalhar quando não há serviço; aoReceber em cada mensagem
   function servico({ aoLigar, aoFalhar, aoReceber }) {
     let ws = null, fim = false, falhas = 0, pulso, prazo, volta;
