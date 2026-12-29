@@ -1,4 +1,4 @@
-# Sueca v0.02
+# Sueca v0.03
 
 Web app do jogo da sueca: tu e um parceiro virtual contra dois adversários. Funciona offline depois de instalada.
 
