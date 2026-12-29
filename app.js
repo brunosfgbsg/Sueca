@@ -1,6 +1,6 @@
 /* Ecrã da Sueca: desenha a mesa, trata dos toques e gere a partida. As regras estão em motor.js. */
 {
-const VERSAO = 'v0.08', ALVO = 4;
+const VERSAO = 'v0.09', ALVO = 4;
 const $ = id => document.getElementById(id);
 const IAS = ['Zé', 'Amélia', 'Toino', 'Celeste'];
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -313,6 +313,8 @@ new ResizeObserver(() => { desenhar(); if ($('dMenu').open) amostra(); }).observ
 
 /* ---------- Janela das mesas: equipas, convites e ligações ---------- */
 let jogadores = [], par = 2, ecra = '', convite = null, resposta = null, anfitriao = null, desligaCam = null, msgRede = '', lado = 'environment', contada = 0, cancela = null, vigia = null;
+let sv = null, svPapel = '', svEstado = '', codigoMesa = '', mesas = [], camaraPedida = false;
+const pedidos = new Map(), NA_MESA = ['mesa', 'qr', 'camara', 'colar'];
 const LUGAR = () => `${location.origin}${location.pathname}#m=`;
 const meuId = ler('id', null) || (() => { const i = Math.random().toString(36).slice(2, 12); gravar('id', i); return i; })();
 const meuNome = d => def.nome || d;
@@ -328,15 +330,28 @@ const equipas = (a, b, ta, tb) => `<div class="eqs"><div><small>${ta}</small>${a
 const comIA = j => (j.tipo === 'eu' ? 'Tu' : j.nome) + (vaga(j) ? ' (ia)' : '');
 const campoNome = () => `<label class="campo">O teu nome<input id="iNome" maxlength="14" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${esc(def.nome)}"></label>`;
 const MSG = () => `<p class="msg" role="status">${esc(msgRede)}</p>`;
+const lotacao = () => { const ns = (jaJogo() ? lug : jogadores).filter(j => jaJogo() || !vaga(j)); return { ns, cheia: jaJogo() ? !lug.some(vaga) : ns.length > 3 }; };
+const mesasLivres = () => mesas.length ? mesas.map(m => `<button class="livre" data-mesa="${esc(m.id)}"><span>Mesa de ${esc(m.nome)}<small>${m.livres === 1 ? '1 lugar livre' : `${m.livres} lugares livres`}</small></span><b>Entrar</b></button>`).join('')
+  : svEstado === 'sem' ? '<p>Sem acesso à lista de mesas. Podes entrar por código QR, que funciona sem internet.</p>'
+    : `<p>${svEstado === 'ligado' ? 'Ainda não há mesas abertas na tua rede. Aparecem aqui assim que alguém criar uma.' : 'À procura de mesas…'}</p>`;
 const ECRAS = {
   entrada: () => `<h2>Jogar por Wi-Fi</h2><p>Liguem todos os aparelhos à mesma rede Wi-Fi.</p><p><b>Não há rede?</b> Um de vocês liga o hotspot do telemóvel (no iPhone: Definições &gt; Hotspot Pessoal) e os outros entram nessa rede.</p>${campoNome()}${MSG()}${BT('criar', 'Criar mesa')}${BT('entrar', 'Entrar numa mesa', 'seg2')}${BT('inicio', 'Voltar', 'lig')}`,
   mesa: () => {
-    const ns = (jaJogo() ? lug : jogadores).filter(j => jaJogo() || !vaga(j)), cheia = jaJogo() ? !lug.some(vaga) : ns.length > 3;
+    const { ns, cheia } = lotacao(), meio = cheia ? '<p>Estão todos. Podem começar.</p>' : svEstado !== 'ligado' || !codigoMesa ? '<p role="status">A abrir a mesa…</p>'
+      : `<p>Os teus amigos tocam em <b>Jogar por Wi-Fi</b>, <b>Entrar numa mesa</b> e escolhem a tua.</p><div class="codm"><span>Se não a virem na lista, entram com este código</span><b>${esc(codigoMesa)}</b></div>`;
+    return `<h2>${jaJogo() ? 'Convidar jogador' : 'A tua mesa'}</h2>${lista(ns.map(comIA))}${MSG()}${meio}${BT('avancar', jaJogo() ? 'Voltar ao jogo' : cheia ? 'Escolher equipas' : 'Avançar para o jogo')}${!jaJogo() && !cheia ? '<p class="cred">Os lugares livres ficam para a ia.</p>' : ''}${cheia ? '' : BT('porQR', 'Convidar por código QR', 'lig')}${jaJogo() ? '' : BT('inicio', 'Fechar a mesa', 'lig')}`;
+  },
+  // Sem internet, ou se a pessoa preferir: convite e resposta por QR
+  qr: () => {
+    const { ns, cheia } = lotacao();
     const meio = cheia ? '<p>Estão todos. Podem começar.</p>' : !convite ? '<p>A preparar o convite…</p>' : convite.aceite ? '<p role="status">A ligar…</p>'
       : `<p><b>1.</b> O teu amigo aponta a câmara do telemóvel a este código.</p><div class="qr">${Rede.qr(LUGAR() + convite.codigo)}</div><p><b>2.</b> Depois lê aqui o código que aparecer no aparelho dele.</p>`;
     const le = convite && !convite.aceite && !cheia;
-    return `<h2>${jaJogo() ? 'Convidar jogador' : 'A tua mesa'}</h2>${lista(ns.map(comIA))}${MSG()}${meio}<div class="${le ? 'par2 fixo' : ''}">${le ? BT('lerR', 'Ler a resposta') : ''}${BT('avancar', jaJogo() ? 'Voltar ao jogo' : cheia ? 'Escolher equipas' : 'Avançar para o jogo', le ? 'seg2' : 'pri')}</div>${!jaJogo() && !cheia ? '<p class="cred">Os lugares livres ficam para a ia.</p>' : ''}${le ? `<div class="par2">${BT('enviar', 'Enviar convite', 'lig')}${BT('colar', 'Colar resposta', 'lig')}</div>` : ''}${jaJogo() ? '' : BT('inicio', 'Fechar a mesa', 'lig')}`;
+    return `<h2>${jaJogo() ? 'Convidar jogador' : 'A tua mesa'}</h2>${lista(ns.map(comIA))}${svEstado === 'sem' && !cheia ? '<p>Sem acesso à lista de mesas. Convida por código QR, que funciona sem internet.</p>' : ''}${MSG()}${meio}<div class="${le ? 'par2 fixo' : ''}">${le ? BT('lerR', 'Ler a resposta') : ''}${BT('avancar', jaJogo() ? 'Voltar ao jogo' : cheia ? 'Escolher equipas' : 'Avançar para o jogo', le ? 'seg2' : 'pri')}</div>${!jaJogo() && !cheia ? '<p class="cred">Os lugares livres ficam para a ia.</p>' : ''}${le ? `<div class="par2">${BT('enviar', 'Enviar convite', 'lig')}${BT('colar', 'Colar resposta', 'lig')}</div>` : ''}${svEstado === 'ligado' && !cheia ? BT('semQR', 'Voltar à mesa', 'lig') : ''}${jaJogo() ? '' : BT('inicio', 'Fechar a mesa', 'lig')}`;
   },
+  mesas: () => `<h2>Entrar numa mesa</h2><div id="livres" role="status">${mesasLivres()}</div>${MSG()}<form class="porCod" id="fCod"><label class="campo">Código da mesa<input id="iCodM" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" enterkeyhint="go" placeholder="4 algarismos"></label>${BT('porCodigo', 'Entrar', 'seg2')}</form>${BT('lerQR', 'Ler código QR', 'lig')}${BT('atras', 'Voltar', 'lig')}`,
+  aLigar: () => `<h2>${resposta.mesa ? `Mesa de ${esc(resposta.mesa)}` : 'Entrar numa mesa'}</h2><p role="status">A entrar…</p>${BT('desistir', 'Cancelar', 'lig')}`,
+  falhou: () => `<h2>Não consegui ligar</h2><p>Confirma que os dois aparelhos estão na mesma rede Wi-Fi ou no mesmo hotspot.</p><p>Ao tentar outra vez, o aparelho pode pedir acesso à câmara. Ajuda-o a encontrar o outro na rede; nenhuma imagem é usada.</p>${BT('outraVez', 'Tentar outra vez')}${BT('lerQR', 'Ler código QR', 'seg2')}${BT('desistir', 'Voltar às mesas', 'lig')}`,
   equipas: () => {
     const o = [1, 2, 3].filter(i => i !== par);
     return `<h2>Equipas</h2><p>Escolhe o teu parceiro ou sorteia.</p><div class="esc" role="group" aria-label="Parceiro">${[1, 2, 3].map(i => `<button data-par="${i}" aria-pressed="${i === par}">${esc(comIA(jogadores[i]))}</button>`).join('')}</div>${BT('sortear', 'Sortear equipas', 'seg2')}${equipas(['Tu', comIA(jogadores[par])], o.map(i => comIA(jogadores[i])), 'Nós', 'Eles')}${BT('comecar', 'Começar a partida')}${cancela ? BT('cancelar', 'Voltar', 'lig') : ''}`;
@@ -359,18 +374,56 @@ function ver(e, msg = '') {
   if (!$('dRede').open) $('dRede').showModal();
   $('dRede').scrollTop = 0;
   if (modo === 'host' && !jaJogo()) difundirSala();
+  anunciar();
 }
 function dizer(t) { msgRede = t; const m = $('rede').querySelector('.msg'); if (m) m.textContent = t; }
-function fecharRede() { desligaCam?.(); desligaCam = null; if ($('iNome')) guardarNome(); ecra = ''; if ($('dRede').open) $('dRede').close(); }
+function fecharRede() { desligaCam?.(); desligaCam = null; if ($('iNome')) guardarNome(); ecra = ''; if ($('dRede').open) $('dRede').close(); anunciar(); }
 function guardarNome() { def.nome = $('iNome').value.trim().slice(0, 14); gravar('def', def); }
 const largarConvite = () => { convite?.fechar(); convite = null; };
+
+/* Serviço das mesas: só está ligado enquanto a mesa aceita gente ou enquanto alguém procura uma */
+function anunciar() {
+  const papel = modo === 'host' && NA_MESA.includes(ecra) && !lotacao().cheia ? 'mesa' : modo === 'cliente' && ['mesas', 'aLigar', 'falhou'].includes(ecra) ? 'ver' : '';
+  if (papel !== svPapel) {
+    sv?.fechar(); sv = null; svPapel = papel; svEstado = ''; mesas = [];
+    for (const c of pedidos.values()) if (!c.feito) c.fechar();
+    pedidos.clear();
+    if (papel) sv = Rede.servico({ aoLigar: s => { svEstado = 'ligado'; dito = ''; apresentar(s); refrescar(); }, aoFalhar: () => { svEstado = 'sem'; mesas = []; refrescar(); }, aoReceber: doServico });
+  } else if (papel === 'mesa' && svEstado === 'ligado') apresentar(sv);
+}
+let dito = '';
+function apresentar(s) {
+  if (svPapel === 'ver') return s.enviar({ t: 'ver' });
+  const livres = jaJogo() ? lug.filter(vaga).length : 4 - jogadores.length, k = livres + meuNome('Anfitrião');
+  if (k !== dito && s.enviar({ t: 'abrir', nome: meuNome('Anfitrião'), codigo: codigoMesa, livres })) dito = k;
+}
+function refrescar() {
+  if (ecra === 'mesas') $('livres').innerHTML = mesasLivres();
+  else if (ecra === 'mesa') { if (svEstado === 'sem') porQR(); else ver('mesa', msgRede); }
+  else if (ecra === 'qr') ver('qr', msgRede);
+  else if (ecra === 'aLigar' && svEstado === 'sem' && !resposta?.codigo && !anfitriao) falhou(resposta);
+}
+async function doServico(m) {
+  if (m.t === 'mesas') { mesas = m.mesas; if (ecra === 'mesas') refrescar(); }
+  else if (m.t === 'aberta') { const novo = codigoMesa !== m.codigo; codigoMesa = m.codigo; if (novo && ecra === 'mesa') ver('mesa', msgRede); }
+  else if (m.t === 'pede') {
+    const s = sv; let c; try { c = await Rede.convidar(meuNome('Anfitrião')); } catch { return; }
+    if (sv !== s) return c.fechar();
+    pedidos.get(m.de)?.fechar(); pedidos.set(m.de, c);
+    const t = setTimeout(() => { c.fechar(); if (pedidos.get(m.de) === c) pedidos.delete(m.de); }, 25000);
+    c.ligado.then(l => { clearTimeout(t); c.feito = true; if (pedidos.get(m.de) === c) pedidos.delete(m.de); receber(l); });
+    s.enviar({ t: 'convite', para: m.de, convite: c.codigo });
+  } else if (m.t === 'resposta') pedidos.get(m.de)?.aceitar(m.resposta).catch(() => {});
+  else if (m.t === 'naoha') { if (ecra === 'aLigar' && !resposta?.codigo) { const cod = resposta.alvo.codigo; resposta = null; ver('mesas', cod ? 'Não há nenhuma mesa aberta com esse código.' : 'Essa mesa já não está aberta.'); } }
+  else if (m.t === 'convite') { const r = resposta; if (ecra === 'aLigar' && r?.alvo && !r.convite) { r.convite = m.convite; r.mesa = m.nome; ver('aLigar'); entrarNaMesa(); } }
+}
 
 /* Ecrã inicial */
 function inicio() {
   corrida++; largarConvite(); cancela = null;
   for (const j of new Set([...lug, ...jogadores])) { j.liga?.enviar({ t: 'adeus' }); j.liga?.fechar(); }
   if (anfitriao) { anfitriao.enviar({ t: 'adeus' }); anfitriao.fechar(); anfitriao = null; }
-  resposta?.fechar?.(); resposta = null;
+  largarResposta();
   modo = 'offline'; lug = []; jogadores = []; S = { fase: 'menu', jogos: [0, 0] }; dica = -1;
   fecharRede(); if ($('dFim').open) $('dFim').close();
   avisar(''); acordado(false); textoInicio(); desenhar();
@@ -399,27 +452,26 @@ function comecar() {
 }
 
 /* Quem cria a mesa */
-async function criarMesa() {
-  modo = 'host'; jogadores = [{ tipo: 'eu', nome: meuNome('Anfitrião') }]; acordado(true); ver('mesa');
-  // Com a câmara autorizada, o iPhone inclui o seu endereço na rede no convite, o que torna a ligação mais segura de acertar
-  let s; try { s = await Rede.camara('environment'); } catch {}
-  if (modo === 'host') await novoConvite();
-  Rede.parar(s);
+function criarMesa() {
+  modo = 'host'; codigoMesa = ''; jogadores = [{ tipo: 'eu', nome: meuNome('Anfitrião') }]; acordado(true); abrirMesa();
 }
-function abrirMesa() { ver('mesa'); novoConvite(); }
+function abrirMesa(msg = '') { ver('mesa', msg); if (svEstado === 'sem' && !lotacao().cheia) porQR(); }
+function porQR() { if (convite) ver('qr'); else novoConvite(); }
 async function novoConvite(msg = '') {
   largarConvite(); clearTimeout(vigia);
-  const livres = jaJogo() ? lug.some(vaga) : jogadores.length < 4;
-  ver('mesa', msg); if (!livres) return;
-  let c; try { c = await Rede.convidar(meuNome('Anfitrião')); } catch { return dizer('Não consegui preparar o convite. Fecha a mesa e tenta outra vez.'); }
-  if (modo !== 'host' || !['mesa', 'camara', 'colar'].includes(ecra) || convite) return c.fechar();
-  convite = c; if (ecra === 'mesa') ver('mesa', msg);
+  ver('qr', msg); if (lotacao().cheia) return;
+  // Com a câmara autorizada, o iPhone inclui o seu endereço na rede no convite, o que torna a ligação mais segura de acertar
+  let s; if (!camaraPedida) { camaraPedida = true; try { s = await Rede.camara('environment'); } catch {} }
+  let c; try { if (modo === 'host' && !convite) c = await Rede.convidar(meuNome('Anfitrião')); } catch { return dizer('Não consegui preparar o convite. Fecha a mesa e tenta outra vez.'); } finally { Rede.parar(s); }
+  if (!c) return;
+  if (modo !== 'host' || !NA_MESA.includes(ecra) || convite) return c.fechar();
+  convite = c; if (ecra === 'qr') ver('qr', msg);
   c.ligado.then(l => { clearTimeout(vigia); if (convite === c) convite = null; receber(l); });
 }
 async function aceitarResposta(cod) {
   const c = convite; if (!c) return;
   await c.aceitar(cod);
-  c.aceite = true; ver('mesa'); clearTimeout(vigia);
+  c.aceite = true; ver('qr'); clearTimeout(vigia);
   vigia = setTimeout(() => { if (convite === c) novoConvite('Não consegui ligar. Confirmem que estão os dois na mesma rede e tentem outra vez.'); }, 20000);
 }
 function receber(l) {
@@ -447,8 +499,8 @@ function sentar(nome, id, liga) {
     if (!jaJogo()) { if (jogadores.length > 3) return null; jogadores.push(j); }
     else { const p = lug.findIndex(vaga); if (p < 0) return null; lug[p].liga?.fechar(); lug[p] = j; }
   }
-  if (jaJogo()) { voltou(j); if (['mesa', 'camara', 'colar'].includes(ecra)) fecharRede(); avisar(`${nome} entrou na mesa`, 2500); }
-  else if (['mesa', 'camara', 'colar'].includes(ecra)) novoConvite();
+  if (jaJogo()) { voltou(j); if (NA_MESA.includes(ecra)) fecharRede(); avisar(`${nome} entrou na mesa`, 2500); }
+  else if (NA_MESA.includes(ecra)) { if (!convite || lotacao().cheia) { largarConvite(); abrirMesa(); } else if (ecra === 'mesa' || ecra === 'qr') ver(ecra); else { difundirSala(); anunciar(); } }
   return j;
 }
 function mudou() { S.nomes = ['Tu', ...lug.slice(1).map(nomeDe)]; guardar(); desenhar(); if (S.fase === 'mao') correr(); }
@@ -457,7 +509,7 @@ function saiu(j) {
   if (jaJogo() && lug.includes(j)) { if (j.fora) return; j.fora = true; mudou(); avisar(`${j.nome} saiu. Joga a ia no seu lugar`, 3000); if (ecra === 'equipas') ver('equipas'); return; }
   const i = jogadores.indexOf(j); if (i < 0) return;
   if (ecra === 'equipas') { jogadores[i] = ias(jogadores.map(x => x.nome))[0]; ver('equipas'); }
-  else { jogadores.splice(i, 1); if (ecra !== 'mesa') return difundirSala(); if (convite) ver('mesa'); else novoConvite(); }
+  else { jogadores.splice(i, 1); if (ecra === 'mesa' || ecra === 'qr') abrirMesa(); else { difundirSala(); anunciar(); } }
 }
 function jogou(j, m) {
   const p = lug.indexOf(j);
@@ -479,19 +531,32 @@ function difundirSala() {
 }
 
 /* Quem entra na mesa */
-function lerConvite(cod) { const mesa = Rede.espreitar(cod); resposta?.fechar?.(); resposta = { mesa, convite: cod }; }
+function lerConvite(cod) { const mesa = Rede.espreitar(cod); largarResposta(); resposta = { mesa, convite: cod }; }
 async function entrarNaMesa() {
-  modo = 'cliente'; const r = resposta; acordado(true); ver('resposta');
+  modo = 'cliente'; const r = resposta; acordado(true); if (!r.alvo) ver('resposta');
   try {
-    const x = await Rede.responder(r.convite, meuNome('Jogador'));
+    const x = await Rede.responder(r.convite, r.alvo ? '' : meuNome('Jogador'));
     if (resposta !== r) return x.fechar();
-    Object.assign(r, { codigo: x.codigo, fechar: x.fechar }); ver('resposta');
+    Object.assign(r, { codigo: x.codigo, fechar: x.fechar });
+    if (!r.alvo) ver('resposta'); else if (!sv?.enviar({ t: 'resposta', resposta: x.codigo })) return falhou(r);
     const l = await x.ligado; if (resposta !== r) return l.fechar();
-    r.fechar = null; anfitriao = l; l.enviar({ t: 'ola', id: meuId, nome: def.nome });
+    clearTimeout(r.prazo); r.fechar = null; anfitriao = l; l.enviar({ t: 'ola', id: meuId, nome: def.nome });
     l.aoReceber = m => { if (anfitriao === l) ouvir(m); };
-    l.aoFechar = () => { if (anfitriao === l) perdeu('Deixei de conseguir falar com a mesa. Pede um convite novo a quem a criou para voltares ao teu lugar.'); };
+    l.aoFechar = () => { if (anfitriao === l) perdeu('Deixei de conseguir falar com a mesa. Para voltares ao teu lugar, pede a quem a criou que toque em Convidar jogador, no menu.'); };
     l.aoSilencio = t => { if (anfitriao !== l) return; if (t >= 60000) { l.fechar(); l.aoFechar(); } else if (t >= 7500) avisar('À espera da mesa…', 4000); };
-  } catch (e) { if (resposta === r) ver('entrada', erroDe(e)); }
+  } catch (e) { if (resposta === r) { clearTimeout(r.prazo); ver('entrada', erroDe(e)); } }
+}
+// Pela lista (alvo.mesa) ou pelo código (alvo.codigo). À segunda tentativa pede a câmara, que dá ao iPhone o endereço certo na rede
+async function entrarPor(alvo, mesa, comCamara) {
+  largarResposta(); const r = resposta = { alvo, mesa }; ver('aLigar');
+  let s; if (comCamara) try { s = await Rede.camara('environment'); } catch {}
+  if (resposta === r) { r.prazo = setTimeout(() => falhou(r), 15000); if (!sv?.enviar({ t: 'entrar', ...alvo })) falhou(r); }
+  if (s) setTimeout(() => Rede.parar(s), 5000);
+}
+function largarResposta() { clearTimeout(resposta?.prazo); resposta?.fechar?.(); resposta = null; }
+function falhou(r) {
+  if (!r || resposta !== r || anfitriao) return;
+  largarResposta(); resposta = { alvo: r.alvo, mesa: r.mesa }; ver('falhou');
 }
 function perdeu(porque) {
   corrida++; anfitriao = null; resposta = null; S = { fase: 'menu', jogos: [0, 0] };
@@ -554,11 +619,14 @@ async function abrirCamara() {
 }
 async function usarCodigo(cod) {
   try { if (modo === 'host') await aceitarResposta(cod); else { lerConvite(cod); await entrarNaMesa(); } }
-  catch (e) { if (modo === 'host') ver('mesa', erroDe(e)); else dizer(erroDe(e)); }
+  catch (e) { if (modo === 'host') ver('qr', erroDe(e)); else dizer(erroDe(e)); }
 }
 const ACOES = {
   inicio, comecar, criar: criarMesa, lerR: abrirCamara, colar: () => ver('colar'),
-  entrar() { modo = 'cliente'; resposta = null; abrirCamara(); },
+  entrar() { modo = 'cliente'; largarResposta(); ver('mesas'); },
+  lerQR() { largarResposta(); abrirCamara(); }, porQR, semQR: () => abrirMesa(), desistir: () => ACOES.entrar(),
+  outraVez: () => entrarPor(resposta.alvo, resposta.mesa, true),
+  porCodigo() { const codigo = $('iCodM').value.trim(); if (!/^\d{4}$/.test(codigo)) return dizer('O código da mesa tem 4 algarismos.'); if (svEstado !== 'ligado') return dizer('Sem acesso à lista de mesas. Usa o código QR.'); entrarPor({ codigo }, ''); },
   cancelar: () => cancela(),
   sortear() {
     const [a, ...r] = jogadores; for (let i = 2; i; i--) { const k = Math.random() * (i + 1) | 0; [r[i], r[k]] = [r[k], r[i]]; }
@@ -568,22 +636,24 @@ const ACOES = {
     largarConvite(); clearTimeout(vigia);
     if (jaJogo()) return fecharRede();
     const f = ias(jogadores.map(j => j.nome)); while (jogadores.length < 4) jogadores.push(f.shift());
-    par = 2; cancela = () => { jogadores = jogadores.filter(j => j.tipo !== 'ia'); novoConvite(); }; ver('equipas');
+    par = 2; cancela = () => { jogadores = jogadores.filter(j => j.tipo !== 'ia'); abrirMesa(); }; ver('equipas');
   },
   virar() { desligaCam?.(); desligaCam = null; lado = lado === 'user' ? 'environment' : 'user'; abrirCamara(); },
-  atras() { if (modo === 'host') ver('mesa'); else inicioRede(); },
+  atras() { if (modo === 'host') porQR(); else if (ecra === 'mesas') inicioRede(); else ACOES.entrar(); },
   usar: () => usarCodigo($('iCod').value), aceitar: entrarNaMesa,
   enviar: () => partilhar({ title: 'Sueca', text: 'Entra na minha mesa da Sueca', url: LUGAR() + convite.codigo }, LUGAR() + convite.codigo),
   copiar: () => partilhar({ text: resposta.codigo }, resposta.codigo)
 };
-function inicioRede() { modo = 'offline'; resposta = null; ver('entrada'); }
+function inicioRede() { modo = 'offline'; largarResposta(); ver('entrada'); }
 $('rede').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if ($('iNome')) guardarNome();
+  if (b.dataset.mesa) { const m = mesas.find(x => x.id === b.dataset.mesa); return m && entrarPor({ mesa: m.id }, m.nome); }
   if (b.dataset.par) { par = +b.dataset.par; return ver('equipas'); }
   if (!Rede.existe && ['criar', 'entrar', 'aceitar'].includes(b.dataset.a)) return dizer('Este navegador não permite ligar aparelhos entre si.');
   ACOES[b.dataset.a]();
 };
+$('rede').addEventListener('submit', e => { e.preventDefault(); });
 $('dRede').addEventListener('cancel', e => e.preventDefault());
 
 /* Ecrã sempre ligado durante o jogo por Wi-Fi: se o aparelho adormecer, a ligação cai */
@@ -598,7 +668,7 @@ document.addEventListener('visibilitychange', () => { if (querLuz && !document.h
 function porEndereco() {
   const m = location.hash.match(/^#m=(.+)/); if (!m) return;
   history.replaceState(null, '', location.pathname + location.search);
-  if (modo !== 'offline') return;
+  if (modo !== 'offline' && ecra !== 'mesas') return;
   if (jaJogo()) inicio();
   try { lerConvite(m[1]); ver('convite'); } catch (e) { ver('entrada', erroDe(e)); }
 }

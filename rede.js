@@ -1,5 +1,6 @@
-/* Ligação direta entre aparelhos na mesma rede Wi-Fi ou hotspot (WebRTC), sem servidor e sem internet.
-   Quem cria a mesa mostra um convite (QR); quem entra devolve uma resposta (QR). Aqui não há regras do jogo. */
+/* Ligação direta entre aparelhos na mesma rede Wi-Fi ou hotspot (WebRTC). Quem cria a mesa faz um convite e quem entra
+   devolve uma resposta. Os dois códigos passam pelo serviço das mesas (pasta servico/) ou, sem internet, por QR.
+   Aqui não há regras do jogo. */
 const Rede = (() => {
   const V = '1', BATE = 2500;
 
@@ -73,6 +74,37 @@ const Rede = (() => {
     return { codigo: resumir('R', pc.localDescription.sdp, nome, c.uf), ligado, fechar() { clearInterval(t); pc.close(); } };
   }
 
+  /* ---------- Serviço das mesas: lista as mesas livres e passa convites e respostas. O jogo não passa por aqui ---------- */
+  const SERVICO = '';
+  // aoLigar corre em cada ligação (também depois de uma quebra); aoFalhar quando não há serviço; aoReceber em cada mensagem
+  function servico({ aoLigar, aoFalhar, aoReceber }) {
+    let ws = null, fim = false, falhas = 0, pulso, prazo, volta;
+    const s = {
+      enviar(o) { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; },
+      fechar() { fim = true; clearInterval(pulso); clearTimeout(prazo); clearTimeout(volta); ws?.close(); }
+    };
+    function caiu(w) {
+      if (fim || ws !== w) return;
+      ws = null; clearInterval(pulso); clearTimeout(prazo); try { w?.close(); } catch {}
+      volta = setTimeout(abre, Math.min(30000, 2000 * 2 ** falhas++)); aoFalhar();
+    }
+    function abre() {
+      if (fim) return;
+      if (!SERVICO || navigator.onLine === false) return caiu(null);
+      const w = ws = new WebSocket(SERVICO); let ouvido = true;
+      prazo = setTimeout(() => caiu(w), 6000);
+      w.onopen = () => {
+        if (fim || ws !== w) return;
+        clearTimeout(prazo); falhas = 0; aoLigar(s);
+        pulso = setInterval(() => { if (!ouvido) return caiu(w); ouvido = false; w.send('p'); }, 20000);
+      };
+      w.onmessage = e => { if (fim || ws !== w) return; ouvido = true; if (e.data === 'q') return; let m; try { m = JSON.parse(e.data); } catch { return; } aoReceber(m); };
+      w.onclose = w.onerror = () => caiu(w);
+    }
+    setTimeout(abre);
+    return s;
+  }
+
   /* ---------- QR ---------- */
   function qr(texto) {
     const q = qrcode(0, 'L'); q.addData(texto); q.make();
@@ -102,5 +134,5 @@ const Rede = (() => {
     })();
     return fim;
   }
-  return { convidar, responder, espreitar, qr, ler, camara, parar, existe: typeof RTCPeerConnection !== 'undefined' };
+  return { convidar, responder, espreitar, servico, qr, ler, camara, parar, existe: typeof RTCPeerConnection !== 'undefined' };
 })();
