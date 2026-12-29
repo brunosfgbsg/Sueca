@@ -1,6 +1,6 @@
 /* Ecrã da Sueca: desenha a mesa, trata dos toques e gere a partida. As regras estão em motor.js. */
 {
-const VERSAO = 'v0.07', ALVO = 4;
+const VERSAO = 'v0.08', ALVO = 4;
 const $ = id => document.getElementById(id);
 const IAS = ['Zé', 'Amélia', 'Toino', 'Celeste'];
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -15,7 +15,7 @@ const COR = ['#241014', '#c3182f', '#241014', '#c3182f'];
 /* ---------- Definições e memória ---------- */
 const ler = (k, d) => { try { return JSON.parse(localStorage.getItem('sueca.' + k)) ?? d; } catch { return d; } };
 const gravar = (k, v) => { try { localStorage.setItem('sueca.' + k, JSON.stringify(v)); } catch {} };
-const def = { nivel: 'normal', ritmo: 'normal', letras: 'pt', pontos: 'sim', sombra: 'sim', trunfos: 'nao', som: 'sim', nome: '', ...ler('def', {}) };
+const def = { nivel: 'normal', ritmo: 'normal', letras: 'pt', pontos: 'sim', sombra: 'sim', trunfos: 'nao', som: 'sim', nome: '', espaco: null, ...ler('def', {}) };
 const est = { partidas: 0, vitorias: 0, maos: 0, ganhas: 0, capotes: 0, bandeiras: 0, ...ler('est', {}) };
 const OPCOES = [
   ['nivel', 'Dificuldade', [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']]],
@@ -78,10 +78,26 @@ function por(c, x, y, { rot = 0, esc = 1, z = 1, cima = false, op = 1, cls = '' 
   if (minha) { d.setAttribute('role', 'button'); d.setAttribute('aria-label', extenso(c)); d.removeAttribute('aria-hidden'); }
   else { d.removeAttribute('role'); d.removeAttribute('aria-label'); d.setAttribute('aria-hidden', !cima); }
 }
-function desenhar() {
+function medidas() {
   const W = $('mesa').clientWidth, H = $('mesa').clientHeight, est2 = W < 600 && H > W, baixo = H < 420;
+  const cw = est2 ? Math.min((W - 16) / 4.6, H * .125) : Math.min(132, H * (baixo ? .22 : .16), W / 6.6);
+  // Largura livre para a mão. Só num telemóvel comprido e deitado é que o entalhe chega à altura das cartas; nos outros ecrãs, a margem lateral que o aparelho pede é para a zona de cima
+  const util = W - (est2 ? 16 : 40) - (innerWidth > innerHeight * 1.7 ? 2 * ladoSeguro() : 0);
+  return { W, H, est2, baixo, cw, util };
+}
+/* Distância entre cartas seguidas numa mão de n. O espaçamento vai de 0 (só o canto à vista) a 100 (a largura toda do ecrã).
+   Sem escolha feita, as cartas abrem até ficarem inteiras lado a lado, se couberem. */
+function limites(n, { cw, util }) {
+  const cabe = (util - cw) / Math.max(1, n - 1), inteira = Math.min(cw * 1.06, cabe), min = Math.min(cw * .3, cabe);
+  return { min, inteira, max: Math.max(inteira, (util - cw) / 9) };
+}
+function passoMao(n, md) {
+  const { min, inteira, max } = limites(n, md);
+  return def.espaco === null ? inteira : min + (max - min) * def.espaco / 100;
+}
+function desenhar() {
+  const md = medidas(), { W, H, est2, baixo, cw } = md, ch = cw * 1.4;
   const seg = parseFloat(getComputedStyle($('topo')).paddingTop) >= 0 ? fundoSeguro() : 0;
-  const cw = est2 ? Math.min((W - 16) / 4.6, H * .125) : Math.min(132, H * (baixo ? .22 : .16), W / 6.6), ch = cw * 1.4;
   document.documentElement.style.setProperty('--cw', cw + 'px');
   document.body.classList.toggle('menu', S.fase === 'menu');
   if (S.fase === 'menu') {
@@ -94,8 +110,8 @@ function desenhar() {
   const topoMao = H - seg - 10 - ch;
   const yb = topoMao - 28, cy = baixo ? topoMao * .52 : (ch * .4 + 34 + yb - 20) / 2, vez = S.fase === 'mao' && S.vaza.length < 4 ? S.vez : -1;
   const pode = vez === 0 ? Motor.legais(S.maos[0], S.vaza) : null;
-  // A minha mão, sempre numa só fila: as cartas só se sobrepõem quando não cabem lado a lado, e o canto com o valor e o naipe fica à vista
-  const m = ordenar(S.maos[0]), passo = Math.min(cw * 1.06, (W - (est2 ? 16 : 40) - 2 * ladoSeguro() - cw) / Math.max(1, m.length - 1));
+  // A minha mão, sempre numa só fila: o canto com o valor e o naipe fica sempre à vista
+  const m = ordenar(S.maos[0]), passo = passoMao(m.length, md);
   m.forEach((c, i) => por(c, W / 2 + (i - (m.length - 1) / 2) * passo, H - seg - 10 - ch / 2, { z: 30 + i, cima: true, cls: ' minha' + (def.sombra === 'sim' && pode && !pode.includes(c) ? ' nao' : '') + (c === dica ? ' dica' : '') }));
   // Os outros
   const oe = est2 || baixo ? .62 : .72;
@@ -248,21 +264,31 @@ $('bUltima').onclick = () => {
   $('uv').innerHTML = v.map(j => `<div class="${j.p === g ? 'g' : ''}">${face(j.c)}${esc(S.nomes[j.p])}</div>`).join('');
   $('dUltima').showModal();
 };
+// Mão em miniatura, à escala do ecrã, para se ver o efeito do controlo sem sair das definições
+function amostra() {
+  const md = medidas(), p = passoMao(10, md) / md.W * 100, w = md.cw / md.W * 100;
+  const m = S.fase === 'mao' && S.maos[0].length === 10 ? ordenar(S.maos[0]) : [9, 7, 3, 18, 14, 11, 28, 25, 39, 32];
+  const a = $('amostra'); a.style.aspectRatio = `${md.W} / ${md.cw * 1.4 + 16}`;
+  a.innerHTML = m.map((c, i) => `<div style="width:${w}%;left:${50 + (i - 4.5) * p - w / 2}%">${face(c)}</div>`).join('');
+}
 function menu() {
   $('ops').innerHTML = OPCOES.map(([k, t, vs]) => `<div class="op"><span>${t}</span><div class="seg" role="group" aria-label="${t}">${vs.map(([v, n]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${def[k] === v}">${n}</button>`).join('')}</div></div>`).join('');
+  const l = limites(10, medidas());
+  $('espaco').value = def.espaco ?? Math.round((l.inteira - l.min) / Math.max(1, l.max - l.min) * 100);
   $('stats').innerHTML = [[est.partidas, 'partidas'], [est.vitorias, 'ganhas'], [est.maos, 'mãos'], [est.ganhas, 'mãos ganhas'], [est.capotes, 'capotes'], [est.bandeiras, 'bandeiras']].map(([n, t]) => `<div><b>${n}</b>${t}</div>`).join('');
 }
+$('espaco').oninput = e => { def.espaco = +e.target.value; gravar('def', def); amostra(); desenhar(); };
 $('ops').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   def[b.dataset.k] = b.dataset.v; gravar('def', def);
   $('ops').querySelectorAll(`[data-k=${b.dataset.k}]`).forEach(x => x.setAttribute('aria-pressed', x === b));
-  if (b.dataset.k === 'letras') pintar();
+  if (b.dataset.k === 'letras') { pintar(); amostra(); }
   desenhar();
 };
 $('bMenu').onclick = () => {
   const j = S.fase !== 'menu';
   menu(); $('bNovo').hidden = !j || modo === 'cliente'; $('bConv').hidden = !j || modo !== 'host' || !lug.some(vaga);
-  $('bSair').hidden = !j; $('bSair').textContent = modo === 'offline' ? 'Voltar ao ecrã inicial' : 'Sair da mesa'; $('dMenu').showModal();
+  $('bSair').hidden = !j; $('bSair').textContent = modo === 'offline' ? 'Voltar ao ecrã inicial' : 'Sair da mesa'; $('dMenu').showModal(); amostra();
 };
 $('bRegras').onclick = $('bRegras0').onclick = () => $('dRegras').showModal();
 $('bNovo').onclick = () => { $('dMenu').close(); trocarEquipas(true); };
@@ -283,7 +309,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const i = m.indexOf(+document.activeElement?.dataset?.c), d = e.key === 'ArrowRight' ? 1 : -1; EL[m[i < 0 ? 0 : (i + d + m.length) % m.length]]?.focus(); }
 });
 $('versao').textContent = VERSAO;
-new ResizeObserver(() => desenhar()).observe($('mesa'));
+new ResizeObserver(() => { desenhar(); if ($('dMenu').open) amostra(); }).observe($('mesa'));
 
 /* ---------- Janela das mesas: equipas, convites e ligações ---------- */
 let jogadores = [], par = 2, ecra = '', convite = null, resposta = null, anfitriao = null, desligaCam = null, msgRede = '', lado = 'environment', contada = 0, cancela = null, vigia = null;
