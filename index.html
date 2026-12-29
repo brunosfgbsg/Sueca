@@ -70,6 +70,8 @@ body.menu #marcador,body.menu #trunfo{visibility:hidden}
 #barra button{pointer-events:auto;background:#3b0815d9;padding:0 13px;font-size:14px;font-weight:700}
 #barra button:disabled{opacity:.4}
 #aviso{flex:1;text-align:center;font-weight:700;font-size:15px;line-height:1.2;text-shadow:0 1px 4px #0008}
+/* Exceto num telemóvel comprido e deitado, a margem lateral do aparelho só diz respeito à zona de cima */
+@media(max-aspect-ratio:17/10){#barra{padding:0 10px}}
 body.menu #barra,body.menu .nome,body.menu #agua{display:none}
 #inicio{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:flex-end;z-index:80;text-align:center}
 body.menu #inicio{display:flex}
@@ -119,6 +121,8 @@ dialog .lig{background:none;color:var(--azul);font-weight:700;width:100%;margin-
 .st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:14px}.st b{display:block;font-size:24px;line-height:1.2}
 .uv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:14px;font-weight:700}
 .uv svg{display:block;width:100%;background:#fff;border-radius:7px;box-shadow:0 0 0 1px #24101430;margin-bottom:5px}.uv .g svg{box-shadow:0 0 0 4px var(--sol)}
+.desl{display:block;padding:12px 0 6px}#amostra{position:relative;overflow:hidden;background:var(--vinho);border-radius:10px;margin:8px 0 2px}#amostra div{position:absolute;top:50%;transform:translateY(-50%);background:var(--cal);border-radius:3px;box-shadow:0 0 3px #0008}#amostra svg{display:block;width:100%}
+.nivel{display:flex;align-items:center;gap:10px;font-size:14px}.nivel input{flex:1;height:44px;margin:0;accent-color:var(--azul)}
 .op small{display:block;font-size:14px;line-height:1.25;opacity:.8}.at{background:var(--azul);color:#fff;padding:0 16px;flex:none}.at:disabled{opacity:.5}
 .cred{font-size:13px;text-align:center;margin:14px 0 0!important;opacity:.8}
 .pri[hidden],.lig[hidden],.seg2[hidden],.fx[hidden]{display:none}
@@ -148,6 +152,7 @@ dialog .seg2{background:#24101414;font-weight:700;width:100%;margin-top:8px}
   <h2>Definições</h2>
   <div class="topoMenu"><button class="pri" id="bNovo">Nova partida</button><button class="seg2" id="bSair"></button></div>
   <div id="ops"></div>
+  <div class="op desl"><label for="espaco">Espaço entre as cartas</label><div id="amostra" aria-hidden="true"></div><div class="nivel"><span>Juntas</span><input type="range" id="espaco" min="0" max="100"><span>Afastadas</span></div></div>
   <div class="op"><span>Atualizações<small id="atTxt" role="status"></small></span><button class="sec at" id="bAtual">Procurar</button></div>
   <h3>Estatísticas</h3><div class="st" id="stats"></div>
   <button class="pri" data-fecha>Continuar</button>
