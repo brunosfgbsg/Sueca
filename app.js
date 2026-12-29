@@ -1,6 +1,6 @@
 /* Ecrã da Sueca: desenha a mesa, trata dos toques e gere a partida. As regras estão em motor.js. */
 {
-const VERSAO = 'v0.06', ALVO = 4;
+const VERSAO = 'v0.07', ALVO = 4;
 const $ = id => document.getElementById(id);
 const IAS = ['Zé', 'Amélia', 'Toino', 'Celeste'];
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -81,7 +81,7 @@ function por(c, x, y, { rot = 0, esc = 1, z = 1, cima = false, op = 1, cls = '' 
 function desenhar() {
   const W = $('mesa').clientWidth, H = $('mesa').clientHeight, est2 = W < 600 && H > W, baixo = H < 420;
   const seg = parseFloat(getComputedStyle($('topo')).paddingTop) >= 0 ? fundoSeguro() : 0;
-  const cw = est2 ? Math.min((W - 44) / 5, H * .125) : Math.min(132, H * (baixo ? .22 : .16), W / 6.6), ch = cw * 1.4;
+  const cw = est2 ? Math.min((W - 16) / 4.6, H * .125) : Math.min(132, H * (baixo ? .22 : .16), W / 6.6), ch = cw * 1.4;
   document.documentElement.style.setProperty('--cw', cw + 'px');
   document.body.classList.toggle('menu', S.fase === 'menu');
   if (S.fase === 'menu') {
@@ -91,16 +91,12 @@ function desenhar() {
     [39, 29, 19, 9].forEach((c, i) => por(c, W / 2 + (i - 1.5) * cw * e * .56, livre / 2 - ch * e * .03 + Math.abs(i - 1.5) ** 2 * cw * e * .05, { rot: (i - 1.5) * 13, esc: e, z: i + 1, cima: true }));
     return;
   }
-  const topoMao = H - seg - 10 - ch - (est2 ? ch * .64 : 0);
+  const topoMao = H - seg - 10 - ch;
   const yb = topoMao - 28, cy = baixo ? topoMao * .52 : (ch * .4 + 34 + yb - 20) / 2, vez = S.fase === 'mao' && S.vaza.length < 4 ? S.vez : -1;
   const pode = vez === 0 ? Motor.legais(S.maos[0], S.vaza) : null;
-  // A minha mão
-  const m = ordenar(S.maos[0]), filas = est2 && m.length > 5 ? [m.slice(0, Math.ceil(m.length / 2)), m.slice(Math.ceil(m.length / 2))] : [m];
-  filas.forEach((f, k) => {
-    const passo = est2 ? cw + 6 : Math.min(cw * .9, (W - 40 - cw) / Math.max(1, f.length - 1));
-    const y = H - seg - 10 - ch / 2 - (filas.length - 1 - k) * ch * .64;
-    f.forEach((c, i) => por(c, W / 2 + (i - (f.length - 1) / 2) * passo, y - (c === dica ? 12 : 0), { z: 30 + k * 10 + i, cima: true, cls: ' minha' + (def.sombra === 'sim' && pode && !pode.includes(c) ? ' nao' : '') + (c === dica ? ' dica' : '') }));
-  });
+  // A minha mão, sempre numa só fila: as cartas só se sobrepõem quando não cabem lado a lado, e o canto com o valor e o naipe fica à vista
+  const m = ordenar(S.maos[0]), passo = Math.min(cw * 1.06, (W - (est2 ? 16 : 40) - 2 * ladoSeguro() - cw) / Math.max(1, m.length - 1));
+  m.forEach((c, i) => por(c, W / 2 + (i - (m.length - 1) / 2) * passo, H - seg - 10 - ch / 2, { z: 30 + i, cima: true, cls: ' minha' + (def.sombra === 'sim' && pode && !pode.includes(c) ? ' nao' : '') + (c === dica ? ' dica' : '') }));
   // Os outros
   const oe = est2 || baixo ? .62 : .72;
   [1, 2, 3].forEach(p => {
@@ -137,8 +133,8 @@ function desenhar() {
   if (conta) $('trunfo').insertAdjacentHTML('beforeend', `<span id="conta">${saidos}/10</span>`);
   $('trunfo').setAttribute('aria-label', 'Trunfo: ' + extenso(S.cartaTrunfo) + (conta ? `. Trunfos jogados: ${saidos} de 10` : ''));
 }
-const sonda = document.createElement('div'); sonda.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom)'; document.body.append(sonda);
-const fundoSeguro = () => sonda.offsetHeight;
+const sonda = document.createElement('div'); sonda.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom);width:max(env(safe-area-inset-left),env(safe-area-inset-right))'; document.body.append(sonda);
+const fundoSeguro = () => sonda.offsetHeight, ladoSeguro = () => sonda.offsetWidth;
 let tAviso;
 function avisar(t, dura) { clearTimeout(tAviso); $('aviso').textContent = t; if (dura) tAviso = setTimeout(avisoBase, dura); }
 function avisoBase() {
