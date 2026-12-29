@@ -1,6 +1,6 @@
 /* Ecrã da Sueca: desenha a mesa, trata dos toques e gere a partida. As regras estão em motor.js. */
 {
-const VERSAO = 'v0.09', ALVO = 4;
+const VERSAO = 'v0.10', ALVO = 4;
 const $ = id => document.getElementById(id);
 const IAS = ['Zé', 'Amélia', 'Toino', 'Celeste'];
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -255,7 +255,7 @@ $('dFim').addEventListener('click', e => { if (e.target === $('dFim')) fecharFim
 $('dFim').addEventListener('cancel', e => { e.preventDefault(); fecharFim(); });
 $('bDica').onclick = () => {
   if (S.fase !== 'mao' || S.vez !== 0 || S.vaza.length === 4) return;
-  const r = Motor.monteCarlo(S, 0, 800, 350);
+  const r = Motor.monteCarlo(S, 0, 4000, 350);
   dica = r.carta; desenhar(); const x = extenso(dica); avisar(`${x[0].toUpperCase() + x.slice(1)} (${Math.round(r.vitoria * 100)}% de vitórias)`);
 };
 $('bUltima').onclick = () => {

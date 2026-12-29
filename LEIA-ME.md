@@ -1,4 +1,4 @@
-# Sueca v0.09
+# Sueca v0.10
 
 Web app do jogo da sueca, para jogar offline com jogadores ia ou por Wi-Fi com amigos. Funciona sem internet depois de instalada.
 
@@ -32,7 +32,7 @@ Na Cloudflare, o projeto está ligado a este repositório com a pasta raiz `serv
 
 ## Ficheiros
 
-- `motor.js`: regras e jogadores virtuais (Monte Carlo), sem código de ecrã
+- `motor.js`: regras e jogadores virtuais, sem código de ecrã. Fácil: regra rápida distraída. Normal: regra rápida bem jogada. Difícil: Monte Carlo com fim de mão resolvido por completo
 - `app.js`: mesa, animações, partida, equipas, mesas por Wi-Fi e definições
 - `rede.js`: ligação entre aparelhos e códigos QR
 - `libs/`: qrcode-generator (MIT) e jsQR (Apache 2.0)
