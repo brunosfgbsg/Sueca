@@ -1,4 +1,4 @@
-# Sueca v0.04
+# Sueca v0.05
 
 Web app do jogo da sueca, para jogar offline com jogadores ia ou por Wi-Fi com amigos. Funciona sem internet depois de instalada.
 

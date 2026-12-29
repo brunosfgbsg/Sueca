@@ -1,6 +1,6 @@
 /* Ecrã da Sueca: desenha a mesa, trata dos toques e gere a partida. As regras estão em motor.js. */
 {
-const VERSAO = 'v0.04', ALVO = 4;
+const VERSAO = 'v0.05', ALVO = 4;
 const $ = id => document.getElementById(id);
 const IAS = ['Zé', 'Amélia', 'Toino', 'Celeste'];
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -142,7 +142,7 @@ const fundoSeguro = () => sonda.offsetHeight;
 let tAviso;
 function avisar(t, dura) { clearTimeout(tAviso); $('aviso').textContent = t; if (dura) tAviso = setTimeout(avisoBase, dura); }
 function avisoBase() {
-  if (S.fase !== 'mao') return avisar('');
+  if (S.fase !== 'mao') return avisar(S.fechada ? 'Partida terminada. Começa outra no menu' : '');
   avisar(S.vaza.length === 4 ? '' : S.vez === 0 ? 'É a tua vez' : S.dador === 0 && !S.vazas.length && !S.vaza.length ? 'Deste tu as cartas' : '');
 }
 
@@ -225,15 +225,21 @@ function mostrarFim() {
   $('fTxt').textContent = r.equipa < 0 ? 'Ninguém marca nesta mão.' : (r.equipa ? 'Eles marcam ' : 'Marcamos ') + (r.jogos === 1 ? '1 jogo.' : r.jogos + ' jogos.') + (r.nome === 'Bandeira' ? ' Todas as vazas para o mesmo lado.' : r.nome === 'Capote' ? ' Foram mais de 90 pontos.' : '');
   $('fPl').innerHTML = ['Nós', 'Eles'].map((x, t) => `<div class="${r.equipa === t ? 'v' : ''}">${x}<b>${S.pontos[t]}</b>${S.nVazas[t]} ${S.nVazas[t] === 1 ? 'vaza' : 'vazas'}</div>`).join('');
   $('fJogos').textContent = `Partida: nós ${S.jogos[0]}, eles ${S.jogos[1]}. Ganha quem chegar aos ${ALVO}.`;
-  $('bSeg').textContent = S.acabou ? 'Continuar com as mesmas equipas' : 'Próxima mão';
+  $('bSeg').textContent = S.acabou ? 'Nova partida, mesmas equipas' : 'Próxima mão';
   $('bSeg').hidden = modo === 'cliente'; $('bEq').hidden = modo === 'cliente' || !S.acabou;
+  $('bFechaFim').hidden = !podeFecharFim();
   $('fEsp').textContent = modo !== 'cliente' ? '' : S.acabou ? `${S.dono} decide se trocam de equipas.` : `À espera de que ${S.dono} continue.`;
   if (!$('dFim').open) $('dFim').showModal();
 }
 
 /* ---------- Botões ---------- */
 $('bSeg').onclick = () => { $('dFim').close(); if (S.acabou) return novaPartida(); S.dador = (S.dador + 1) % 4; novaMao(); };
-$('dFim').addEventListener('cancel', e => e.preventDefault());
+// No fim de uma partida offline, a janela pode fechar-se sem começar outra. A mesa fica à espera e a nova partida começa no menu.
+const podeFecharFim = () => modo === 'offline' && S.fase === 'fim' && S.acabou;
+function fecharFim() { if (!podeFecharFim()) return; S.fechada = true; guardar(); $('dFim').close(); avisoBase(); }
+$('bFechaFim').onclick = fecharFim;
+$('dFim').addEventListener('click', e => { if (e.target === $('dFim')) fecharFim(); });
+$('dFim').addEventListener('cancel', e => { e.preventDefault(); fecharFim(); });
 $('bDica').onclick = () => {
   if (S.fase !== 'mao' || S.vez !== 0 || S.vaza.length === 4) return;
   const r = Motor.monteCarlo(S, 0, 800, 350);
@@ -346,7 +352,7 @@ function inicio() {
   fecharRede(); if ($('dFim').open) $('dFim').close();
   avisar(''); acordado(false); textoInicio(); desenhar();
 }
-const guardado = () => { const g = ler('jogo', null); return g?.maos && g.jogos ? g : null; };
+const guardado = () => { const g = ler('jogo', null); return g?.maos && g.jogos && !g.fechada ? g : null; };
 function textoInicio() { const g = guardado(); $('offTxt').textContent = g ? `Continuar a partida (${g.jogos[0]} a ${g.jogos[1]})` : 'Com jogadores ia'; }
 const lugaresOffline = g => (g?.nomes || ['Tu', 'Zé', 'Amélia', 'Toino']).map((nome, i) => ({ tipo: i ? 'ia' : 'eu', nome }));
 function retomar(g) {
@@ -361,7 +367,7 @@ $('bWifi').onclick = () => { cancela = null; ver('entrada', Rede.existe ? '' : '
 
 /* Equipas. Durante uma partida, "Voltar" regressa a ela sem mudar nada. */
 function trocarEquipas(podeVoltar) {
-  jogadores = lug.slice(); par = 2; cancela = podeVoltar ? () => { fecharRede(); if (S.fase === 'fim') mostrarFim(); } : null; ver('equipas');
+  jogadores = lug.slice(); par = 2; cancela = podeVoltar ? () => { fecharRede(); if (S.fase === 'fim' && !S.fechada) mostrarFim(); } : null; ver('equipas');
 }
 function comecar() {
   const [a, b] = [1, 2, 3].filter(i => i !== par);
