@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Sueca</title>
+<meta name="claude:search" content="Jogo de cartas da Sueca portuguesa para um jogador, com parceiro e dois adversários virtuais. Joga-se com baralho de 40 cartas, trunfo e vazas, com três níveis de dificuldade, sugestões e estatísticas. Mesa cor de vinho com azulejos azuis e brancos. Portuguese Sueca trick-taking card game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#5a0f22">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sueca">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<style>
+@font-face{font-family:Caprasimo;src:url(fontes/caprasimo.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Figtree;src:url(fontes/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{--vinho:#741a31;--fundo:#5a0f22;--noite:#3b0815;--azul:#1f4e9c;--cal:#fbf7ee;--sol:#ffc93c;--tinta:#241014;--cw:70px;
+--azulejo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23fbf7ee'/%3E%3Cg fill='none' stroke='%231f4e9c' stroke-width='2.4'%3E%3Ccircle r='13'/%3E%3Ccircle cx='40' r='13'/%3E%3Ccircle cy='40' r='13'/%3E%3Ccircle cx='40' cy='40' r='13'/%3E%3C/g%3E%3Cg fill='%231f4e9c'%3E%3Ccircle r='7'/%3E%3Ccircle cx='40' r='7'/%3E%3Ccircle cy='40' r='7'/%3E%3Ccircle cx='40' cy='40' r='7'/%3E%3Cpath d='M20 4q3 13 16 16q-13 3-16 16q-3-13-16-16q13-3 16-16z'/%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='4' fill='%23ffc93c'/%3E%3C/svg%3E")}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;color-scheme:dark;background:var(--fundo);color:var(--cal);font:500 16px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;position:fixed;inset:0;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;border-radius:12px}
+:focus-visible{outline:3px solid var(--sol);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#topo{flex:none;background:var(--noite);padding:calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 10px) 4px calc(env(safe-area-inset-left) + 6px);display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:5}
+#bMenu{background:none;width:44px;display:grid;place-items:center}
+#bMenu.novo{position:relative}#bMenu.novo::after{content:"";position:absolute;right:3px;top:5px;width:11px;height:11px;border-radius:50%;background:var(--sol)}
+#marcador{display:flex;gap:18px}
+.eq{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.1}
+.eq b{font-weight:800;font-size:19px;font-variant-numeric:tabular-nums;min-width:1.3em}
+.pinos{display:flex;gap:3px;margin-top:4px}.pinos i{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #fbf7ee88}.pinos i.on{background:var(--sol);box-shadow:none}
+#trunfo{display:flex;align-items:center;gap:6px;background:var(--cal);color:var(--tinta);border-radius:9px;padding:4px 9px;font-weight:800;min-height:34px}
+#trunfo svg{width:20px;height:20px}#trunfo small{font-size:13px;font-weight:600}
+.faixa{flex:none;height:14px;background:var(--azulejo) 50% 0/14px}
+body.menu #marcador,body.menu #trunfo{visibility:hidden}
+</style>
+<header id="topo">
+  <button id="bMenu" aria-label="Menu e definições"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <div id="marcador">
+    <div class="eq"><span>Nós<span class="pinos" id="pin0"></span></span><b id="pts0">0</b></div>
+    <div class="eq"><b id="pts1" style="text-align:right">0</b><span>Eles<span class="pinos" id="pin1"></span></span></div>
+  </div>
+  <div id="trunfo"></div>
+</header>
+<div class="faixa"></div>
+<style>
+#mesa{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#93233f 0,var(--vinho) 45%,var(--fundo) 100%)}
+#agua{position:absolute;opacity:.13;transform:translate(-50%,-50%);pointer-events:none}
+.carta{position:absolute;left:0;top:0;width:var(--cw);height:calc(var(--cw)*1.4);margin:calc(var(--cw)*-.7) 0 0 calc(var(--cw)*-.5);transition:transform .34s cubic-bezier(.2,.75,.3,1),opacity .3s;border-radius:calc(var(--cw)*.09);background:var(--cal);box-shadow:0 1px 5px #0007;will-change:transform}
+.carta svg{display:block;width:100%;height:100%;border-radius:inherit}
+.verso{position:absolute;inset:0;border-radius:inherit;border:calc(var(--cw)*.055) solid var(--cal);background:var(--azulejo) 50% 50%/calc(var(--cw)*.3)}
+.carta.cima .verso{display:none}
+.carta.minha{cursor:pointer}
+.carta.nao{background:#a89c94}.carta.nao svg{opacity:.62}
+.carta.dica{box-shadow:0 0 0 4px var(--sol),0 4px 14px #0009}
+.carta.ganha{box-shadow:0 0 0 3px var(--sol),0 2px 8px #0008}
+@media(hover:hover){.carta.minha:not(.nao):hover{filter:brightness(1.05);box-shadow:0 0 0 3px #fff,0 5px 14px #0009}}
+.nome{position:absolute;transform:translate(-50%,-50%);font-size:14px;font-weight:700;padding:3px 10px;border-radius:20px;background:#3b0815d9;white-space:nowrap;transition:background .2s;z-index:60}
+.nome.vez{background:var(--sol);color:var(--tinta)}
+.nome small{font-size:13px;font-weight:500;opacity:.85}
+#barra{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 calc(env(safe-area-inset-right) + 10px) 0 calc(env(safe-area-inset-left) + 10px);z-index:70;pointer-events:none;transform:translateY(-50%)}
+#barra button{pointer-events:auto;background:#3b0815d9;padding:0 13px;font-size:14px;font-weight:700}
+#barra button:disabled{opacity:.4}
+#aviso{flex:1;text-align:center;font-weight:700;font-size:15px;line-height:1.2;text-shadow:0 1px 4px #0008}
+body.menu #barra,body.menu .nome,body.menu #agua{display:none}
+#inicio{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:flex-end;z-index:80;text-align:center}
+body.menu #inicio{display:flex}
+#inicio h1{font:400 clamp(64px,19vmin,120px)/1 Caprasimo,Georgia,serif;margin:0 0 4px}
+#inicio p{margin:0 16px 18px;font-size:17px}
+#inicio .bts{display:flex;gap:10px;margin-bottom:24px}
+.pri{background:var(--sol);color:var(--tinta);font-weight:800;padding:0 28px;min-height:52px;font-size:18px}
+.sec{background:var(--noite);font-weight:700;padding:0 20px}
+#inicio .parede{align-self:stretch;height:21%;background:var(--azulejo) 50% 0/64px;border-top:8px solid var(--azul)}
+</style>
+<main id="mesa">
+  <svg id="agua" viewBox="0 0 24 24" fill="#fbf7ee"></svg>
+  <div id="cartas"></div>
+  <div class="nome" id="n0">Tu</div><div class="nome" id="n1"></div><div class="nome" id="n2"></div><div class="nome" id="n3"></div>
+  <div id="barra"><button id="bUltima">Última vaza</button><div id="aviso" role="status" aria-live="polite"></div><button id="bDica">Sugestão</button></div>
+  <section id="inicio">
+    <h1>Sueca</h1>
+    <p>Tu e a Amélia contra o Zé e o Toino</p>
+    <div class="bts"><button class="pri" id="bJogar">Jogar</button><button class="sec" id="bRegras0" style="min-height:52px">Regras</button></div>
+    <div class="parede"></div>
+  </section>
+</main>
+<style>
+dialog{color:var(--tinta);background:var(--cal);border:0;border-radius:18px;padding:0;width:min(460px,calc(100vw - 28px));max-height:calc(100dvh - 40px - env(safe-area-inset-top));color-scheme:light;box-shadow:0 20px 60px #000a;overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#1e040bb8}
+dialog :focus-visible{outline-color:var(--azul)}
+.cab{height:20px;background:var(--azulejo) 50% 0/20px}
+.corpo{padding:18px 20px 20px}
+dialog h2{font:400 32px/1.05 Caprasimo,Georgia,serif;margin:0 0 10px;color:var(--azul)}
+dialog h3{font-size:17px;margin:18px 0 4px}
+dialog p,dialog ul{margin:0 0 8px}dialog ul{padding-left:20px}
+dialog .pri{width:100%;margin-top:14px;background:var(--azul);color:#fff}
+dialog .lig{background:none;color:var(--azul);font-weight:700;width:100%;margin-top:4px}
+.op{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #24101422;min-height:56px}
+.seg{display:flex;background:#24101414;border-radius:11px;padding:3px}
+.seg button{background:none;padding:0 11px;font-size:15px;font-weight:600;border-radius:9px;min-height:44px}
+.seg button[aria-pressed=true]{background:var(--azul);color:#fff}
+.pl{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;margin:12px 0}
+.pl div{background:#24101410;border-radius:12px;padding:10px}.pl .v{background:var(--sol)}
+.pl b{display:block;font:400 48px/1 Caprasimo,Georgia,serif}
+.st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:14px}.st b{display:block;font-size:24px;line-height:1.2}
+.uv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:14px;font-weight:700}
+.uv svg{display:block;width:100%;background:#fff;border-radius:7px;box-shadow:0 0 0 1px #24101430;margin-bottom:5px}.uv .g svg{box-shadow:0 0 0 4px var(--sol)}
+.op small{display:block;font-size:14px;line-height:1.25;opacity:.8}.at{background:var(--azul);color:#fff;padding:0 16px;flex:none}.at:disabled{opacity:.5}
+.cred{font-size:13px;text-align:center;margin:14px 0 0!important;opacity:.8}
+</style>
+<dialog id="dMenu"><div class="cab"></div><div class="corpo">
+  <h2>Definições</h2><div id="ops"></div>
+  <div class="op"><span>Atualizações<small id="atTxt" role="status"></small></span><button class="sec at" id="bAtual">Procurar</button></div>
+  <h3>Estatísticas</h3><div class="st" id="stats"></div>
+  <button class="pri" data-fecha>Continuar</button>
+  <button class="lig" id="bRegras">Regras do jogo</button>
+  <button class="lig" id="bNovo">Começar partida nova</button>
+  <p class="cred">Sueca <span id="versao"></span><br>Designed and Developed by Bruno S. Gonçalves</p>
+</div></dialog>
+<dialog id="dRegras"><div class="cab"></div><div class="corpo">
+  <h2>Regras</h2>
+  <p>Quatro jogadores em duas equipas, com os parceiros frente a frente. Há 40 cartas, dez para cada um, e joga-se para a direita.</p>
+  <h3>Valor das cartas, da mais forte para a mais fraca</h3>
+  <p>Ás 11, sete 10, rei 4, valete 3, dama 2. O 6, 5, 4, 3 e 2 não valem pontos. Ao todo há 120.</p>
+  <h3>Como se joga</h3>
+  <ul><li>Uma carta de quem dá, mostrada a todos, define o trunfo.</li><li>Começa quem está à direita de quem deu.</li><li>É obrigatório assistir ao naipe da primeira carta da vaza.</li><li>Quem não tem esse naipe pode cortar com trunfo ou jogar outra carta.</li><li>Ganha a vaza o trunfo mais alto ou, sem trunfos, a carta mais alta do naipe de saída. Quem ganha joga primeiro na seguinte.</li></ul>
+  <h3>Quanto vale cada mão</h3>
+  <ul><li>61 a 90 pontos: 1 jogo</li><li>Capote, 91 pontos ou mais: 2 jogos</li><li>Bandeira, todas as vazas: 4 jogos</li><li>60 a 60: empate, ninguém marca</li></ul>
+  <p>A partida ganha-se aos 4 jogos. Nesta app não é possível fazer renúncia: as cartas que não podes jogar ficam escurecidas.</p>
+  <button class="pri" data-fecha>Fechar</button>
+</div></dialog>
+<dialog id="dUltima"><div class="cab"></div><div class="corpo"><h2>Última vaza</h2><div class="uv" id="uv"></div><button class="pri" data-fecha>Fechar</button></div></dialog>
+<dialog id="dFim"><div class="cab"></div><div class="corpo"><h2 id="fTit"></h2><p id="fTxt"></p><div class="pl" id="fPl"></div><p id="fJogos"></p><button class="pri" id="bSeg"></button></div></dialog>
+<script src="motor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
